@@ -38,7 +38,8 @@ import {
 } from "@rowlatch/daemon";
 import { evaluateHookInput, installAgentHook, type SupportedHarness } from "./hooks.ts";
 
-const BOOLEAN_FLAGS = new Set(["strict", "json", "stdin", "force", "dry-run", "help"]);
+const VERSION = "1.0.0";
+const BOOLEAN_FLAGS = new Set(["strict", "json", "stdin", "force", "dry-run", "help", "version"]);
 
 function parseArgs(argv: string[]): { positional: string[]; flags: Record<string, string | boolean> } {
   const positional: string[] = [];
@@ -88,7 +89,7 @@ async function loadSafePolicy(cwd: string, store?: RowLatchStore, explicitPolicy
 }
 
 function printHelp(): void {
-  console.log(`RowLatch v0.1.0 — Zero-Docker Database Mutation Airlock for AI Agents
+  console.log(`RowLatch v${VERSION} — Zero-Docker Database Mutation Airlock for AI Agents
 
 Usage:
   rowlatch demo                                Run live offline SQLite disaster & CAS-UNDO demo (<1s)
@@ -98,6 +99,10 @@ Usage:
   rowlatch reject <proposal-id> [--reason ...] Reject a pending proposal
   rowlatch undo <proposal-id> --db <file>      Execute CAS-guarded surgical UNDO.sql
   rowlatch check <file.sql...> [options]       CI migration DDL lock & destructive-SQL gate (--sarif <out>, --catalog <json>)
+  rowlatch migrate-lint <file.sql...> [--sarif <f>] [--json]
+                                               Audit SQL migrations for zero-downtime Expand-Contract compliance
+  rowlatch rls-audit <file.sql> [--tables t1,t2] [--sarif <f>] [--json]
+                                               Audit PostgreSQL RLS & multi-tenant WHERE predicate isolation
   rowlatch mcp --db <file>                     Start JSON-RPC 2.0 MCP Database Airlock server (stdio)
   rowlatch proxy --listen <host:port> --upstream <host:port>
                                                Start Postgres v3 binary wire-protocol airlock proxy
@@ -116,6 +121,7 @@ Usage:
                                                Introspect live PostgreSQL 15-18 catalog, FKs & pg_stat_activity
   rowlatch studio --db <file> [--port 7551]    Launch authenticated Local Web Studio + SSE
   rowlatch doctor                              Run 7-point RowLatch environment & security diagnostics
+  rowlatch --version                           Print RowLatch version (${VERSION})
 `);
 }
 
@@ -129,7 +135,7 @@ async function cmdDemo(): Promise<number> {
   const adapter = seedDemoSqliteDb(dbPath);
   const store = await RowLatchStore.open(demoDir);
 
-  console.log("\n=== RowLatch v0.1.0 — Live Zero-Docker Database Mutation Airlock Demo ===\n");
+  console.log(`\n=== RowLatch v${VERSION} — Live Zero-Docker Database Mutation Airlock Demo ===\n`);
 
   // Scenario 1: The '%test%' FK Cascade Wipe
   const s1 = PLAYGROUND_SCENARIOS[0]!;
@@ -311,6 +317,11 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
   const cmd = positional[0];
   const cwd = process.cwd();
 
+  if (flags.version === true || cmd === "-v" || cmd === "--version") {
+    console.log(VERSION);
+    return 0;
+  }
+
   if (!cmd || cmd === "help" || flags.help) {
     printHelp();
     return 0;
@@ -356,7 +367,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     if (typeof flags.sarif === "string") {
       const sarifOut = resolve(cwd, flags.sarif);
       mkdirSync(dirname(sarifOut), { recursive: true });
-      writeFileSync(sarifOut, JSON.stringify(buildRlsAuditSarif(report, file, "0.9.0"), null, 2) + "\n", "utf8");
+      writeFileSync(sarifOut, JSON.stringify(buildRlsAuditSarif(report, file, VERSION), null, 2) + "\n", "utf8");
       console.log(`Wrote SARIF 2.1.0 report to ${flags.sarif}`);
     }
     if (flags.json === true) {
@@ -387,7 +398,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     if (typeof flags.sarif === "string") {
       const sarifOut = resolve(cwd, flags.sarif);
       mkdirSync(dirname(sarifOut), { recursive: true });
-      writeFileSync(sarifOut, JSON.stringify(buildMigrationAuditSarif(report, "0.9.0"), null, 2) + "\n", "utf8");
+      writeFileSync(sarifOut, JSON.stringify(buildMigrationAuditSarif(report, VERSION), null, 2) + "\n", "utf8");
       console.log(`Wrote SARIF 2.1.0 report to ${flags.sarif}`);
     }
     if (flags.json === true) {

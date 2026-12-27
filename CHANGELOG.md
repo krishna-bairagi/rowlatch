@@ -2,6 +2,12 @@
 
 All notable changes to **RowLatch** are documented in this file.
 
+## [1.0.0] — 2026-12-28
+
+### General Availability (`v1.0.0` GA — 5-Plane Autonomous Agent Safety Quintet)
+- **Stable SemVer v1.0.0 Public API:** Locked `@rowlatch/core` public API contract (`tests/e2e/v100_ga_contract.test.ts`, `61/61` active tests passing) and added `rowlatch --version` (`1.0.0`) with updated CLI help & demo banners.
+- **Complete Feature Set:** Single-pass O(n) PostgreSQL SQL lexer, snapshot FK-cascade blast-radius prover, PG 15–18 DDL lock-queue analyzer, Expand-Contract migration verifier & RLS multi-tenant isolation prover with OASIS SARIF 2.1.0, CAS-guarded surgical UNDO.sql, PGv3 & MySQL wire proxies, MCP airlock, Trilogy verifier, SLSA Build Provenance releases, and live Vercel playground.
+
 ## [0.9.0] — 2026-12-28
 
 ### Unified OASIS SARIF 2.1.0 & GitHub PR Code Scanning
