@@ -7,12 +7,13 @@ import {
   icon, locks, rewriteStatement, tabs, type Icon,
 } from "../../shared/src/ui.ts";
 import { evaluate, freshDatabase, ReceiptChain, tamperByte, validateChanges, type Input, type PlaygroundDialect, type Preview } from "./engine.ts";
-import { GRAIN_PRESETS, grainPanel, verdictPanel, wirePanel } from "./panels.ts";
+import { GRAIN_PRESETS, MIGRATION_PRESETS, grainPanel, migrationPanel, verdictPanel, wirePanel } from "./panels.ts";
 
 type Tab = "verdict" | "rows" | "locks" | "grain" | "receipt" | "database";
 type Phase = "preview" | "committed" | "aborted" | "undone";
 type Lab = Awaited<ReturnType<ReceiptChain["issue"]>>;
 let grainState = { ddl: GRAIN_PRESETS[0]!.ddl, sql: GRAIN_PRESETS[0]!.sql };
+let migrationState = { filename: MIGRATION_PRESETS[0]!.filename, sql: MIGRATION_PRESETS[0]!.sql };
 const scenarios: Record<string, [string, Icon]> = {
   "wildcard-cascade-wipe": ["Cascade wipe", "branch"],
   "cte-sneaky-delete": ["Hidden CTE", "layers"],
@@ -140,11 +141,13 @@ function render() {
   else if (active === "verdict") panel.replaceChildren(verdictPanel(preview, select));
   else if (active === "rows") panel.replaceChildren(rowsPanel(preview));
   else if (active === "receipt") panel.replaceChildren(receiptPanel());
-  else panel.replaceChildren(el("div", "cols",
-    el("div", "stack", locks(preview.hazards, applyRewrite),
-      preview.displayDialect === "sqlite" ? el("p", "note info", "PostgreSQL reference only. SQLite uses a different locking model.")
-        : preview.displayDialect === "mysql" ? el("p", "note info", "MySQL 8.4 InnoDB Online DDL analysis is active on the right panel.") : null),
-    wirePanel(preview)));
+  else panel.replaceChildren(el("div", "stack",
+    el("div", "cols",
+      el("div", "stack", locks(preview.hazards, applyRewrite),
+        preview.displayDialect === "sqlite" ? el("p", "note info", "PostgreSQL reference only. SQLite uses a different locking model.")
+          : preview.displayDialect === "mysql" ? el("p", "note info", "MySQL 8.4 InnoDB Online DDL analysis is active on the right panel.") : null),
+      wirePanel(preview)),
+    migrationPanel(migrationState, (next) => { migrationState = next; render(); })));
 }
 
 function applyRewrite(rewrite: string, index: number) {

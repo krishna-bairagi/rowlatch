@@ -1,5 +1,5 @@
 import {
-  analyzeSelectGrain, encodeParse, encodeBind, encodeExecute, encodeSync, encodeErrorResponse,
+  analyzeSelectGrain, auditMigrationSequence, encodeParse, encodeBind, encodeExecute, encodeSync, encodeErrorResponse,
   encodeMysqlComQuery, encodeMysqlErrPacket, parseDdlGrainCatalog, toHexDump,
   decodeFrontendFrame, decodeBackendFrame, SAAS_DEMO_CATALOG,
 } from "@rowlatch/core";
@@ -279,4 +279,64 @@ export function grainPanel(
         el("div", "stack-sm", el("label", "eyebrow", "DDL Schema (PRIMARY KEY / UNIQUE / NOT NULL)"), ddlBox)),
       report.joins.length ? dataTable(["Join", "Edge", "Cardinality", "Equi-Join Keys", "Grain Multiplication"], joinRows) : null),
     findingsWrap);
+}
+
+export const MIGRATION_PRESETS: Array<{ id: string; label: string; filename: string; sql: string }> = [
+  {
+    id: "hazard",
+    label: "Hazardous Deploy (4 Findings)",
+    filename: "20261228_break_users.sql",
+    sql: "ALTER TABLE users DROP COLUMN legacy_tier;\nALTER TABLE users ADD COLUMN plan_id INTEGER NOT NULL;\nCREATE INDEX idx_users_plan ON users(plan_id);",
+  },
+  {
+    id: "clean",
+    label: "Clean Expand-Contract",
+    filename: "20261228_safe_expand_contract.sql",
+    sql: "-- rowlatch-expand-contract: deprecated-in-v4.2\nSET lock_timeout = '3s';\nALTER TABLE users ADD COLUMN plan_id INTEGER DEFAULT 0 NOT NULL;\nALTER TABLE users ADD CONSTRAINT fk_plan FOREIGN KEY (plan_id) REFERENCES plans(id) NOT VALID;\nCREATE INDEX CONCURRENTLY idx_users_plan ON users(plan_id);",
+  },
+];
+
+export function migrationPanel(
+  state: { filename: string; sql: string },
+  onUpdate: (next: { filename: string; sql: string }) => void,
+) {
+  const report = auditMigrationSequence([{ filename: state.filename, sql: state.sql }]);
+  const badge = el(
+    "span",
+    "badge " + (report.passed ? "safe" : "danger"),
+    icon(report.passed ? "shield" : "block"),
+    report.passed ? "MIGRATION_SEQUENCE_PASSED" : `BLOCKED (${report.blockCount} blocks, ${report.warnCount} warns)`,
+  );
+
+  const presets = el("div", "actions pad");
+  for (const preset of MIGRATION_PRESETS) {
+    const p = button(preset.label, () => onUpdate({ filename: preset.filename, sql: preset.sql }), "pill", "lock");
+    p.setAttribute("aria-pressed", String(state.sql.trim() === preset.sql.trim()));
+    presets.append(p);
+  }
+
+  const box = el("textarea", "code");
+  box.value = state.sql;
+  box.rows = 5;
+  box.style.width = "100%";
+  box.style.resize = "vertical";
+  box.setAttribute("aria-label", "Migration SQL file to audit");
+  box.addEventListener("change", () => onUpdate({ filename: state.filename, sql: box.value }));
+
+  const auditBtn = button("Audit Expand-Contract Sequence", () => onUpdate({ filename: state.filename, sql: box.value }), "primary", "play");
+
+  const rows = report.findings.map((f) => [
+    el("span", "badge " + (f.severity === "block" ? "danger" : "warn"), f.code),
+    f.severity.toUpperCase(),
+    el("code", "mono", f.statementSnippet),
+    f.remediation,
+  ]);
+
+  return el("section", "card",
+    heading("Zero-Downtime Expand-Contract Migration Verifier (v0.6.0)", "lock", badge),
+    presets,
+    el("div", "pad stack-sm", box, el("div", "actions", auditBtn)),
+    rows.length
+      ? dataTable(["Rule", "Severity", "Statement", "Zero-Downtime Remediation"], rows)
+      : el("p", "note safe", "MIGRATION_SEQUENCE_PASSED: Zero lock-timeout, breaking drop/rename, NOT NULL, unvalidated constraint, or non-concurrent index hazards."));
 }

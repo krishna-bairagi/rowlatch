@@ -36,10 +36,13 @@ try {
   await page.getByRole("tab", { name: /Grain witness/i }).click();
   await page.getByText(/PROVEN_BUG_WITH_WITNESS/i).first().waitFor({ state: "visible" });
 
-  // Exercise MySQL 8.4 dialect switch
+  // Exercise MySQL 8.4 dialect switch + v0.6 Expand-Contract Migration Verifier
   await page.locator("#dialect").selectOption("mysql");
   await page.getByRole("tab", { name: /DDL & wire/i }).click();
   await page.locator("#panel").getByText(/MySQL|COM_QUERY|InnoDB|wire/i).first().waitFor({ state: "visible" });
+  await page.locator("#panel").getByText(/MIG_NON_CONCURRENT_INDEX/i).first().waitFor({ state: "visible" });
+  await page.getByRole("button", { name: /Clean Expand-Contract/i }).click();
+  await page.locator("#panel").getByText(/MIGRATION_SEQUENCE_PASSED/i).first().waitFor({ state: "visible" });
 
   // Mobile layout check
   await page.setViewportSize({ width: 390, height: 844 });
