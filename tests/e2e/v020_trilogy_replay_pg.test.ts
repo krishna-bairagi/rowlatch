@@ -259,24 +259,29 @@ describe("Live PostgreSQL 16 Introspection & Wire Proxy E2E (when ROWLATCH_TEST_
       proxiedUrl.port = String(bound.port);
       proxiedUrl.searchParams.set("sslmode", "disable");
 
+      // Async helper so PgWireAirlockProxy's event loop stays unblocked while psql talks to it!
+      const runPsqlAsync = async (args: string[]) => {
+        const proc = Bun.spawn(["psql", ...args], { stdout: "pipe", stderr: "pipe" });
+        const [stdout, stderr, status] = await Promise.all([
+          new Response(proc.stdout).text(),
+          new Response(proc.stderr).text(),
+          proc.exited,
+        ]);
+        return { status, stdout, stderr };
+      };
+
       // Safe SELECT succeeds through real proxy -> real PG 16!
-      const okRead = spawnSync("psql", [proxiedUrl.toString(), "-t", "-A", "-c", "SELECT count(*) FROM pg_users;"], {
-        encoding: "utf8",
-      });
+      const okRead = await runPsqlAsync([proxiedUrl.toString(), "-t", "-A", "-c", "SELECT count(*) FROM pg_users;"]);
       expect(okRead.status).toBe(0);
       expect(okRead.stdout.trim()).toBe("3");
 
       // Unbounded DELETE blocked by proxy BEFORE reaching real PG 16!
-      const badWrite = spawnSync("psql", [proxiedUrl.toString(), "-c", "DELETE FROM pg_users;"], {
-        encoding: "utf8",
-      });
+      const badWrite = await runPsqlAsync([proxiedUrl.toString(), "-c", "DELETE FROM pg_users;"]);
       expect(badWrite.status).not.toBe(0);
       expect(badWrite.stderr).toContain("RowLatch Airlock BLOCK");
 
       // Confirm all 3 users still exist in real PG 16!
-      const verifyCount = spawnSync("psql", [url, "-t", "-A", "-c", "SELECT count(*) FROM pg_users;"], {
-        encoding: "utf8",
-      });
+      const verifyCount = await runPsqlAsync([url, "-t", "-A", "-c", "SELECT count(*) FROM pg_users;"]);
       expect(verifyCount.stdout.trim()).toBe("3");
     } finally {
       await proxy.stop();
