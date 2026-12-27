@@ -19,3 +19,4 @@ export * from "./sql-lexer.ts";
 export * from "./migration-lint.ts";
 export * from "./rls-tenant.ts";
 export * from "./query-middleware.ts";
+export * from "./sql-code-audit.ts";

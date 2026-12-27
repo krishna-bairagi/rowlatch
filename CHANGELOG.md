@@ -2,6 +2,12 @@
 
 All notable changes to **RowLatch** are documented in this file.
 
+## [1.3.0] — 2026-12-28
+
+### Deterministic Static SQL-Injection & Unsafe Raw-Query Code Auditor
+- **Static SQL Code Auditor (`sql-code-audit.ts`):** Added `auditSqlSourceCode()` + `buildSqlCodeAuditSarif()` + `rowlatch audit-code <file...> --sarif <out>` catching JS/TS template-literal SQL interpolation, string concatenation, Prisma `$queryRawUnsafe` interpolation, and Python f-string/`.format()` SQL execution with 0% FPR on `$1`/`?` and `Prisma.sql` tagged templates.
+- **Tests:** Added `tests/e2e/v130_sql_code_audit.test.ts` (`64/64` active tests passing).
+
 ## [1.2.0] — 2026-12-28
 
 ### Hardening of `createRowLatchQueryGuard` (Claude Opus Audit — 0 P0s, P1-RL1..RL2)

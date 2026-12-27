@@ -5,10 +5,12 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import {
   auditMigrationSequence,
+  auditSqlSourceCode,
   auditTenantIsolation,
   buildMigrationAuditSarif,
   buildRlsAuditSarif,
   buildSarifReport,
+  buildSqlCodeAuditSarif,
   compileUndoPlan,
   computeCascadeGraph,
   evaluateOrmHookCommand,
@@ -38,7 +40,7 @@ import {
 } from "@rowlatch/daemon";
 import { evaluateHookInput, installAgentHook, type SupportedHarness } from "./hooks.ts";
 
-const VERSION = "1.2.0";
+const VERSION = "1.3.0";
 const BOOLEAN_FLAGS = new Set(["strict", "json", "stdin", "force", "dry-run", "help", "version"]);
 
 function parseArgs(argv: string[]): { positional: string[]; flags: Record<string, string | boolean> } {
@@ -353,6 +355,35 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
 
   if (cmd === "check") {
     return cmdCheck(positional.slice(1), flags);
+  }
+
+  if (cmd === "audit-code") {
+    const files = positional.slice(1);
+    if (files.length === 0) {
+      console.error("Usage: rowlatch audit-code <source.ts|py...> [--sarif sql-code.sarif] [--json]");
+      return 2;
+    }
+    const inputs = files.map((file) => {
+      const abs = resolve(cwd, file);
+      if (!existsSync(abs)) throw new Error(`Source file not found: ${file}`);
+      return { filename: file, content: readFileSync(abs, "utf8") };
+    });
+    const report = auditSqlSourceCode(inputs);
+    if (typeof flags.sarif === "string") {
+      const sarifOut = resolve(cwd, flags.sarif);
+      mkdirSync(dirname(sarifOut), { recursive: true });
+      writeFileSync(sarifOut, JSON.stringify(buildSqlCodeAuditSarif(report, VERSION), null, 2) + "\n", "utf8");
+      console.log(`Wrote SARIF 2.1.0 report to ${flags.sarif}`);
+    }
+    if (flags.json === true) {
+      console.log(JSON.stringify(report, null, 2));
+    } else {
+      console.log(`RowLatch SQL Code Audit: ${report.passed ? "PASSED" : "BLOCKED"} (${report.filesScanned} file(s), ${report.blockCount} blocks)`);
+      for (const f of report.findings) {
+        console.log(`  [${f.severity.toUpperCase()}] ${f.code} (${f.file}:${f.lineNumber}): ${f.remediation}`);
+      }
+    }
+    return report.passed ? 0 : 2;
   }
 
   if (cmd === "rls-audit") {
