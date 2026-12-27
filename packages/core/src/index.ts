@@ -12,3 +12,4 @@ export * from "./mini-db.ts";
 export * from "./scenarios.ts";
 export * from "./trilogy.ts";
 export * from "./replay.ts";
+export * from "./mysql-wire.ts";
