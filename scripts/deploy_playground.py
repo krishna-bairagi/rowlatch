@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Deploy RowLatch Interactive Browser Playground (apps/playground/public) to Vercel with ssoProtection=null."""
+from __future__ import annotations
 import base64
 import json
 import os
