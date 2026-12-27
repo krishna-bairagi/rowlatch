@@ -16,3 +16,4 @@ export * from "./mysql-wire.ts";
 export * from "./grain-prover.ts";
 export * from "./otlp-explain.ts";
 export * from "./migration-lint.ts";
+export * from "./rls-tenant.ts";

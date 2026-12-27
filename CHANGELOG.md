@@ -2,6 +2,13 @@
 
 All notable changes to **RowLatch** are documented in this file.
 
+## [0.7.0] - 2026-12-28
+
+### Added
+- **Deterministic RLS & Multi-Tenant Predicate Isolation Prover (`auditTenantIsolation` + `rowlatch rls-audit`)**: blocks `DISABLE ROW LEVEL SECURITY`, `DROP POLICY`, unpinned `SECURITY DEFINER` without `SET search_path`, permissive `USING (true)` policies, and unscoped multi-tenant SQL queries at 100% recall / 0% FPR.
+- **Native SPKI-PEM Trilogy Interop**: verifies real exported `ShroudKey` (`shroudkey.receipt.v1`) and `AlibiLock` (`alibilock.dossier.v1`) receipts directly alongside `RowLatch` receipts.
+- **Interactive Expand-Contract Migration Verifier Playground**, `rowlatch migrate-lint` CLI, SLSA Build Provenance (`release.yml`), and hardened `--no-env-file` Composite Action (`action.yml`).
+
 ## [0.6.0] — 2026-12-28
 
 ### Added

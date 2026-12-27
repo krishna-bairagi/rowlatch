@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import {
   auditMigrationSequence,
+  auditTenantIsolation,
   buildSarifReport,
   compileUndoPlan,
   computeCascadeGraph,
@@ -339,6 +340,26 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
 
   if (cmd === "check") {
     return cmdCheck(positional.slice(1), flags);
+  }
+
+  if (cmd === "rls-audit") {
+    const file = positional[1];
+    if (!file) {
+      console.error("Usage: rowlatch rls-audit <file.sql> [--tables t1,t2] [--json]");
+      return 2;
+    }
+    const sqlText = readFileSync(resolve(cwd, file), "utf8");
+    const tenantTables = typeof flags.tables === "string" ? flags.tables.split(",").map((s) => s.trim()).filter(Boolean) : undefined;
+    const report = auditTenantIsolation(sqlText, tenantTables ? { tenantTables } : {});
+    if (flags.json === true) {
+      console.log(JSON.stringify(report, null, 2));
+    } else {
+      console.log(`RowLatch RLS & Multi-Tenant Audit: ${report.passed ? "PASSED" : "BLOCKED"} (${report.statementsScanned} statements, ${report.blockCount} blocks)`);
+      for (const f of report.findings) {
+        console.log(`  [${f.severity.toUpperCase()}] ${f.code}: ${f.remediation}`);
+      }
+    }
+    return report.passed ? 0 : 2;
   }
 
   if (cmd === "migrate-lint") {
