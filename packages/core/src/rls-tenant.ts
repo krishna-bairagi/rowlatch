@@ -213,7 +213,7 @@ export function auditTenantIsolation(sql: string, opts: TenantIsolationOptions =
  * for native GitHub PR Code Scanning annotations.
  */
 export function buildRlsAuditSarif(
-  report: RlsAuditReport,
+  report: TenantIsolationReport,
   artifactUri = "query.sql",
   version = "0.9.0"
 ): Record<string, unknown> {

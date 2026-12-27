@@ -33,7 +33,7 @@ describe("RowLatch v0.9.0 — SARIF 2.1.0 Code Scanning Output for Migration Lin
 
       const rlsSarif = buildRlsAuditSarif(auditTenantIsolation(rlsSql), "rls_bad.sql", "0.9.0") as typeof migSarif;
       expect(rlsSarif.version).toBe("2.1.0");
-      expect(rlsSarif.runs[0]!.results.some((r) => r.ruleId === "ROWLATCH.RLS_DISABLED")).toBe(true);
+      expect(rlsSarif.runs[0]!.results.some((r) => r.ruleId === "ROWLATCH.RLS_DISABLED_OR_DROPPED")).toBe(true);
 
       const c1 = await cliMain(["migrate-lint", migPath, "--sarif", migSarifPath]);
       const c2 = await cliMain(["rls-audit", rlsPath, "--sarif", rlsSarifPath]);
