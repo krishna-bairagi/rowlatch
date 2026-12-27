@@ -22,6 +22,11 @@ export interface ExternalEd25519Envelope {
   signature?: string;
   publicKey?: string;
   fingerprint?: string;
+  // Native ShroudKey (`shroudkey.receipt.v1`) & AlibiLock (`alibilock.dossier.v1`) SPKI-PEM fields
+  schema?: string;
+  publicKeyPem?: string;
+  signatureBase64?: string;
+  [key: string]: unknown;
 }
 
 export interface TrilogyVerificationOptions {
@@ -66,6 +71,19 @@ function hexToBytes(hex: string): Uint8Array {
   return out;
 }
 
+function base64ToBytes(b64: string): Uint8Array {
+  const clean = b64.replace(/\s+/g, "");
+  const bin = atob(clean);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function pemToDer(pem: string): Uint8Array {
+  const b64 = pem.replace(/-----[^-]+-----/g, "").replace(/\s+/g, "");
+  return base64ToBytes(b64);
+}
+
 async function verifyExternalPlane(
   plane: "shroudkey" | "alibilock",
   env: ExternalEd25519Envelope | undefined,
@@ -76,6 +94,88 @@ async function verifyExternalPlane(
   }
 
   const errors: string[] = [];
+  if (!pinnedFingerprint || !/^[0-9a-f]{64}$/i.test(pinnedFingerprint)) {
+    errors.push(`${plane}: fail-closed — requires exact 64-hex pinned fingerprint.`);
+    return { plane, present: true, valid: false, fingerprint: null, digest: null, errors };
+  }
+
+  // Native ShroudKey (`shroudkey.receipt.v1`) SPKI-PEM/base64 verification
+  if (plane === "shroudkey" && env.schema === "shroudkey.receipt.v1" && typeof env.publicKeyPem === "string" && typeof env.signatureBase64 === "string") {
+    const enc = new TextEncoder();
+    const signingPayload = canonicalJson({
+      schema: env.schema,
+      sessionId: env.sessionId,
+      generatedAt: env.generatedAt,
+      agent: env.agent,
+      mode: env.mode,
+      eventCount: env.eventCount,
+      headHash: env.headHash,
+      stats: env.stats,
+      publicKeyPem: env.publicKeyPem,
+    });
+    const digest = await sha256Hex(enc.encode(signingPayload));
+    const fp = await sha256Hex(enc.encode(env.publicKeyPem.trim()));
+    if (fp.toLowerCase() !== pinnedFingerprint.toLowerCase()) {
+      errors.push(`${plane}: pinned fingerprint mismatch.`);
+    }
+    try {
+      const spkiDer = pemToDer(env.publicKeyPem);
+      const spkiCopy = new Uint8Array(spkiDer.byteLength);
+      spkiCopy.set(spkiDer);
+      const key = await crypto.subtle.importKey("spki", spkiCopy, { name: "Ed25519" }, false, ["verify"]);
+      const sig = base64ToBytes(env.signatureBase64);
+      const sigCopy = new Uint8Array(sig.byteLength);
+      sigCopy.set(sig);
+      const msg = enc.encode(signingPayload);
+      const msgCopy = new Uint8Array(msg.byteLength);
+      msgCopy.set(msg);
+      if (!(await crypto.subtle.verify({ name: "Ed25519" }, key, sigCopy, msgCopy))) {
+        errors.push(`${plane}: native ShroudKey Ed25519 signature verification failed.`);
+      }
+    } catch (err) {
+      errors.push(`${plane}: native ShroudKey crypto error: ${(err as Error).message}`);
+    }
+    return { plane, present: true, valid: errors.length === 0, fingerprint: fp, digest, errors };
+  }
+
+  // Native AlibiLock (`alibilock.dossier.v1`) SPKI-PEM/base64 verification
+  if (plane === "alibilock" && env.schema === "alibilock.dossier.v1" && typeof env.publicKeyPem === "string" && typeof env.signatureBase64 === "string" && env.report && typeof env.report === "object") {
+    const enc = new TextEncoder();
+    const computedReportSha = await sha256Hex(enc.encode(canonicalJson(env.report)));
+    if (env.reportSha256 !== computedReportSha) {
+      errors.push(`${plane}: native AlibiLock reportSha256 mismatch.`);
+    }
+    let fp: string | null = null;
+    try {
+      const spkiDer = pemToDer(env.publicKeyPem);
+      fp = await sha256Hex(spkiDer);
+      if (fp.toLowerCase() !== pinnedFingerprint.toLowerCase()) {
+        errors.push(`${plane}: pinned fingerprint mismatch.`);
+      }
+      const signedPayload = canonicalJson({
+        schema: "alibilock.dossier.v1",
+        repoName: env.repoName ?? null,
+        commitSha: env.commitSha ?? null,
+        reportSha256: env.reportSha256,
+      });
+      const spkiCopy = new Uint8Array(spkiDer.byteLength);
+      spkiCopy.set(spkiDer);
+      const key = await crypto.subtle.importKey("spki", spkiCopy, { name: "Ed25519" }, false, ["verify"]);
+      const sig = base64ToBytes(env.signatureBase64);
+      const sigCopy = new Uint8Array(sig.byteLength);
+      sigCopy.set(sig);
+      const msg = enc.encode(signedPayload);
+      const msgCopy = new Uint8Array(msg.byteLength);
+      msgCopy.set(msg);
+      if (!(await crypto.subtle.verify({ name: "Ed25519" }, key, sigCopy, msgCopy))) {
+        errors.push(`${plane}: native AlibiLock Ed25519 signature verification failed.`);
+      }
+    } catch (err) {
+      errors.push(`${plane}: native AlibiLock crypto error: ${(err as Error).message}`);
+    }
+    return { plane, present: true, valid: errors.length === 0, fingerprint: fp, digest: computedReportSha, errors };
+  }
+
   const body = env.payload ?? env.dossier ?? env.receipt;
   const pubHex = env.publicKeyHex ?? env.publicKey;
   const sigHex = env.signatureHex ?? env.signature;
@@ -86,10 +186,6 @@ async function verifyExternalPlane(
   }
   if (!pubHex || !sigHex) {
     errors.push(`${plane}: missing Ed25519 publicKeyHex or signatureHex.`);
-    return { plane, present: true, valid: false, fingerprint: null, digest: null, errors };
-  }
-  if (!pinnedFingerprint || !/^[0-9a-f]{64}$/i.test(pinnedFingerprint)) {
-    errors.push(`${plane}: fail-closed — requires exact 64-hex pinned fingerprint.`);
     return { plane, present: true, valid: false, fingerprint: null, digest: null, errors };
   }
 
