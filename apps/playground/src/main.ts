@@ -1,17 +1,18 @@
 import {
   PLAYGROUND_SCENARIOS,
-  type ChangeReceiptPayload, type Dialect,
+  type ChangeReceiptPayload,
 } from "@rowlatch/core";
 import {
   brand, button, codeBlock, dataTable, diffsTable, editor, el, fields, get, heading,
   icon, locks, rewriteStatement, tabs, type Icon,
 } from "../../shared/src/ui.ts";
-import { evaluate, freshDatabase, ReceiptChain, tamperByte, validateChanges, type Input, type Preview } from "./engine.ts";
-import { verdictPanel, wirePanel } from "./panels.ts";
+import { evaluate, freshDatabase, ReceiptChain, tamperByte, validateChanges, type Input, type PlaygroundDialect, type Preview } from "./engine.ts";
+import { GRAIN_PRESETS, grainPanel, verdictPanel, wirePanel } from "./panels.ts";
 
-type Tab = "verdict" | "rows" | "locks" | "receipt" | "database";
+type Tab = "verdict" | "rows" | "locks" | "grain" | "receipt" | "database";
 type Phase = "preview" | "committed" | "aborted" | "undone";
 type Lab = Awaited<ReturnType<ReceiptChain["issue"]>>;
+let grainState = { ddl: GRAIN_PRESETS[0]!.ddl, sql: GRAIN_PRESETS[0]!.sql };
 const scenarios: Record<string, [string, Icon]> = {
   "wildcard-cascade-wipe": ["Cascade wipe", "branch"],
   "cte-sneaky-delete": ["Hidden CTE", "layers"],
@@ -45,8 +46,8 @@ let error = "";
 
 const select = tabs<Tab>([
   ["verdict", "Airlock verdict", "shield"], ["rows", "Row diff & undo", "diff"],
-  ["locks", "DDL & wire", "activity"], ["receipt", "Receipt lab", "receipt"],
-  ["database", "Live database", "database"],
+  ["locks", "DDL & wire", "activity"], ["grain", "Grain witness", "layers"],
+  ["receipt", "Receipt lab", "receipt"], ["database", "Live database", "database"],
 ], (key) => { active = key; render(); });
 const count = el("span", "count");
 get("tab-rows").append(count);
@@ -86,7 +87,7 @@ function syncEditor(): Input {
   get("seconds").textContent = tx.value + "s";
   return {
     text: sql.value.trim(), mode: mode.value as Input["mode"], actor: match?.actor ?? "playground-user",
-    dialect: dialect.value as Dialect, seconds: tx.valueAsNumber,
+    dialect: dialect.value as PlaygroundDialect, seconds: tx.valueAsNumber,
   };
 }
 
@@ -134,13 +135,15 @@ function render() {
   count.hidden = !preview?.snapshot;
   count.textContent = String(preview?.snapshot?.blast.totalAffectedRows ?? 0);
   if (active === "database") panel.replaceChildren(databasePanel());
+  else if (active === "grain") panel.replaceChildren(grainPanel(grainState, (next) => { grainState = next; render(); }));
   else if (!preview) panel.replaceChildren(el("p", "card empty " + (error ? "warn" : ""), error || "Analyzing input…"));
   else if (active === "verdict") panel.replaceChildren(verdictPanel(preview, select));
   else if (active === "rows") panel.replaceChildren(rowsPanel(preview));
   else if (active === "receipt") panel.replaceChildren(receiptPanel());
   else panel.replaceChildren(el("div", "cols",
     el("div", "stack", locks(preview.hazards, applyRewrite),
-      preview.dialect === "sqlite" ? el("p", "note info", "PostgreSQL reference only. SQLite uses a different locking model.") : null),
+      preview.displayDialect === "sqlite" ? el("p", "note info", "PostgreSQL reference only. SQLite uses a different locking model.")
+        : preview.displayDialect === "mysql" ? el("p", "note info", "MySQL 8.4 InnoDB Online DDL analysis is active on the right panel.") : null),
     wirePanel(preview)));
 }
 
@@ -241,7 +244,8 @@ function reviewCommit() {
   phase = "committed";
   writeEditor(previous.input.text);
   mode.value = previous.input.mode;
-  dialect.value = db.catalog.dialect = previous.input.dialect;
+  dialect.value = previous.input.dialect;
+  db.catalog.dialect = previous.dialect;
   tx.value = String(previous.input.seconds);
   syncEditor();
   message("Showing the last committed snapshot. Review its diff before undoing.", "info");

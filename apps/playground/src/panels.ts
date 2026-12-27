@@ -1,8 +1,9 @@
 import {
-  encodeParse, encodeBind, encodeExecute, encodeSync, encodeErrorResponse, toHexDump,
+  analyzeSelectGrain, encodeParse, encodeBind, encodeExecute, encodeSync, encodeErrorResponse,
+  encodeMysqlComQuery, encodeMysqlErrPacket, parseDdlGrainCatalog, toHexDump,
   decodeFrontendFrame, decodeBackendFrame, SAAS_DEMO_CATALOG,
 } from "@rowlatch/core";
-import { button, el, findings, heading, icon, metric, svg, tone, verdictBadge } from "../../shared/src/ui.ts";
+import { button, codeBlock, dataTable, el, findings, heading, icon, metric, svg, tone, verdictBadge } from "../../shared/src/ui.ts";
 import type { Preview } from "./engine.ts";
 
 function gauge(score: number, color: string) {
@@ -81,7 +82,38 @@ export function verdictPanel(preview: Preview, navigate: (key: "rows" | "locks")
   return el("div", "cols overview", left, right);
 }
 
-export function wirePanel({ sql, result }: Preview) {
+export function wirePanel({ sql, result, displayDialect, mysqlDdl }: Preview) {
+  if (displayDialect === "mysql") {
+    const panel = el("section", "card", heading("MySQL 8.4 wire & InnoDB DDL", "activity", el("span", "mono muted", "COM_QUERY 0x03")));
+    if (!sql) {
+      panel.append(el("p", "empty", "Enter SQL to encode MySQL 8.4 binary frames and analyze InnoDB Online DDL."));
+      return panel;
+    }
+    if (mysqlDdl) {
+      const cls = mysqlDdl.severity === "critical" ? "danger" : mysqlDdl.severity === "warn" ? "warn" : "safe";
+      panel.append(el("div", "pad stack",
+        el("div", "metrics",
+          metric("Algorithm", mysqlDdl.algorithm, cls),
+          metric("Lock level", mysqlDdl.lockLevel, cls),
+          metric("Table rebuild", mysqlDdl.rebuildsTable ? "Yes" : "No", mysqlDdl.rebuildsTable ? "danger" : "safe")),
+        el("p", "", mysqlDdl.reason),
+        el("p", "note " + cls, mysqlDdl.remediation)));
+    }
+    const queryFrame = encodeMysqlComQuery(sql, 0);
+    panel.append(el("div", "packet",
+      el("div", "split", el("strong", "info", "COM_QUERY (0x03)"), el("span", "muted", `Frontend · ${queryFrame.length} B`)),
+      el("pre", "mono", toHexDump(queryFrame, queryFrame.length))));
+    if (result.verdict !== "ALLOW" || mysqlDdl?.severity === "critical") {
+      const errFrame = encodeMysqlErrPacket(
+        "RowLatch MySQL Airlock " + (mysqlDdl?.severity === "critical" ? "BLOCK (InnoDB COPY)" : result.verdict),
+        { errorCode: 1142, sqlState: "42000", sequenceId: 1 }
+      );
+      panel.append(el("div", "packet",
+        el("div", "split", el("strong", "danger", "ERR_Packet (0xFF)"), el("span", "muted", `Backend · ${errFrame.length} B`)),
+        el("pre", "mono", toHexDump(errFrame, errFrame.length))));
+    }
+    return panel;
+  }
   const panel = el("section", "card", heading("PGv3 wire inspector", "activity", el("span", "mono muted", "Extended query")));
   if (!sql) {
     panel.append(el("p", "empty", "Enter SQL or a command with embedded SQL to encode frames."));
@@ -103,4 +135,148 @@ export function wirePanel({ sql, result }: Preview) {
     packet(decodeBackendFrame(response)!.message.kind, response, true);
   }
   return panel;
+}
+
+export interface GrainPreset {
+  id: string;
+  label: string;
+  ddl: string;
+  sql: string;
+}
+
+export const DEFAULT_GRAIN_DDL = `CREATE TABLE users (
+  id INTEGER PRIMARY KEY,
+  email TEXT NOT NULL UNIQUE,
+  status TEXT NOT NULL
+);
+CREATE TABLE orders (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL,
+  amount_cents INTEGER NOT NULL
+);
+CREATE TABLE line_items (
+  id INTEGER PRIMARY KEY,
+  order_id INTEGER NOT NULL,
+  sku TEXT NOT NULL,
+  qty INTEGER NOT NULL
+);
+CREATE TABLE projects (
+  id INTEGER PRIMARY KEY,
+  owner_id INTEGER
+);`;
+
+export const GRAIN_PRESETS: GrainPreset[] = [
+  {
+    id: "fanout",
+    label: "1:N Revenue Double-Count",
+    ddl: DEFAULT_GRAIN_DDL,
+    sql: "SELECT o.user_id, SUM(o.amount_cents) AS total_rev\nFROM orders o\nJOIN line_items li ON li.order_id = o.id\nGROUP BY o.user_id;",
+  },
+  {
+    id: "kleene",
+    label: "Kleene LEFT JOIN Collapse",
+    ddl: DEFAULT_GRAIN_DDL,
+    sql: "SELECT u.id, o.amount_cents\nFROM users u\nLEFT JOIN orders o ON o.user_id = u.id\nWHERE o.amount_cents > 0;",
+  },
+  {
+    id: "notin",
+    label: "Nullable NOT IN Wipeout",
+    ddl: DEFAULT_GRAIN_DDL,
+    sql: "SELECT u.id, u.email\nFROM users u\nWHERE u.id NOT IN (SELECT owner_id FROM projects);",
+  },
+  {
+    id: "unbound",
+    label: "Unbound Table (Tri-State)",
+    ddl: "CREATE TABLE raw_events (org_id INTEGER, amount INTEGER);\nCREATE TABLE raw_clicks (org_id INTEGER, url TEXT);",
+    sql: "SELECT e.org_id, SUM(e.amount)\nFROM raw_events e\nJOIN raw_clicks c ON c.org_id = e.org_id\nGROUP BY e.org_id;",
+  },
+];
+
+export function grainPanel(
+  state: { ddl: string; sql: string },
+  onUpdate: (next: { ddl: string; sql: string }) => void,
+) {
+  const catalog = parseDdlGrainCatalog(state.ddl);
+  const report = analyzeSelectGrain(state.sql, catalog);
+  const verdictTone = report.verdict === "PROVEN_GRAIN_SAFE" ? "safe"
+    : report.verdict === "PROVEN_BUG_WITH_WITNESS" ? "danger" : "warn";
+  const badge = el("span", "badge " + verdictTone,
+    icon(report.verdict === "PROVEN_GRAIN_SAFE" ? "shield" : report.verdict === "PROVEN_BUG_WITH_WITNESS" ? "block" : "alert"),
+    report.verdict);
+
+  const presetBar = el("div", "actions pad");
+  for (const preset of GRAIN_PRESETS) {
+    const p = button(preset.label, () => onUpdate({ ddl: preset.ddl, sql: preset.sql }), "pill", "layers");
+    p.setAttribute("aria-pressed", String(state.sql.trim() === preset.sql.trim() && state.ddl.trim() === preset.ddl.trim()));
+    presetBar.append(p);
+  }
+
+  const sqlBox = el("textarea", "code");
+  sqlBox.value = state.sql;
+  sqlBox.rows = 5;
+  sqlBox.style.width = "100%";
+  sqlBox.style.resize = "vertical";
+  sqlBox.setAttribute("aria-label", "SELECT query to prove");
+  sqlBox.addEventListener("change", () => onUpdate({ ddl: state.ddl, sql: sqlBox.value }));
+
+  const ddlBox = el("textarea", "code");
+  ddlBox.value = state.ddl;
+  ddlBox.rows = 7;
+  ddlBox.style.width = "100%";
+  ddlBox.style.resize = "vertical";
+  ddlBox.setAttribute("aria-label", "CREATE TABLE DDL constraints");
+  ddlBox.addEventListener("change", () => onUpdate({ ddl: ddlBox.value, sql: state.sql }));
+
+  const proveBtn = button("Prove Grain & Synthesize Witness", () => onUpdate({ ddl: ddlBox.value, sql: sqlBox.value }), "primary", "play");
+
+  const joinRows = report.joins.map((j) => [
+    j.joinType,
+    `${j.leftTable} (${j.leftAlias}) ⋈ ${j.rightTable} (${j.rightAlias})`,
+    el("span", "badge " + (j.cardinality === "1:N" || j.cardinality === "M:N" ? "danger" : j.cardinality === "UNBOUND" ? "warn" : "safe"), j.cardinality),
+    j.eqPairs.map((p) => `${p.leftCol} = ${p.rightCol}`).join(", ") || "—",
+    j.multipliesLeftGrain ? "YES (multiplies left)" : j.multipliesRightGrain ? "Right side" : "Preserved",
+  ]);
+
+  const findingsWrap = el("div", "stack");
+  if (!report.findings.length) {
+    findingsWrap.append(el("p", "note safe", "PROVEN_GRAIN_SAFE: All joined relations have declared PK/UNIQUE keys and zero fanout, Kleene outer-join collapse, or nullable NOT IN bugs."));
+  }
+  for (const f of report.findings) {
+    const card = el("section", "card",
+      heading(f.code.replaceAll("_", " "), f.severity === "error" ? "block" : "alert",
+        el("span", "badge " + (f.severity === "error" ? "danger" : "warn"), f.severity.toUpperCase())),
+      el("div", "pad stack", el("p", "", f.message)));
+    if (f.witness) {
+      const w = f.witness;
+      const metrics = el("div", "metrics",
+        metric("Expected (True)", w.expectedSummary, "safe"),
+        metric("Buggy Query Output", w.actualBuggySummary, "danger"),
+        ...(w.inflationPct != null ? [metric("Error Inflation", `+${w.inflationPct}%`, "danger")] : []));
+      card.append(el("div", "pad stack", el("h3", "", "Minimal Counterexample Witness"), metrics));
+      for (const [tblName, rows] of Object.entries(w.tables)) {
+        if (!rows.length) continue;
+        const cols = Object.keys(rows[0]!);
+        card.append(el("div", "pad stack-sm",
+          el("strong", "mono", `Table: ${tblName} (${rows.length} rows)`),
+          dataTable(cols, rows.map((r) => cols.map((c) => r[c] === null ? el("span", "muted", "NULL") : String(r[c]))))));
+      }
+    }
+    if (f.suggestedCteFix) {
+      const fixSql = f.suggestedCteFix;
+      card.append(
+        codeBlock("Pre-Aggregated Safe Rewrite", fixSql),
+        el("div", "pad", button("Load Safe Rewrite & Re-Prove", () => onUpdate({ ddl: state.ddl, sql: fixSql }), "primary", "shield")));
+    }
+    findingsWrap.append(card);
+  }
+
+  return el("div", "stack",
+    el("section", "card",
+      heading("SQL SELECT Grain & 3-Row Witness Prover (v0.4.0)", "layers", badge),
+      presetBar,
+      el("div", "cols pad",
+        el("div", "stack-sm", el("label", "eyebrow", "SELECT Query"), sqlBox, el("div", "actions", proveBtn)),
+        el("div", "stack-sm", el("label", "eyebrow", "DDL Schema (PRIMARY KEY / UNIQUE / NOT NULL)"), ddlBox)),
+      report.joins.length ? dataTable(["Join", "Edge", "Cardinality", "Equi-Join Keys", "Grain Multiplication"], joinRows) : null),
+    findingsWrap);
 }

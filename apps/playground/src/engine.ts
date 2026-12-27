@@ -1,14 +1,16 @@
 import {
-  analyzeSqlBatch, computePlanHash, evaluateSql, evaluateOrmHookCommand, generateReceiptKeyPair, MiniRelationalDb,
+  analyzeMysqlInnoDbDdl, analyzeSqlBatch, computePlanHash, evaluateSql, evaluateOrmHookCommand, generateReceiptKeyPair, MiniRelationalDb,
   SAAS_DEMO_CATALOG, SAAS_DEMO_DATA, sha256Hex, signChangeReceipt, verifyChangeReceipt,
-  type Dialect, type ChangeReceiptPayload, type SignedChangeReceipt,
+  type Dialect, type ChangeReceiptPayload, type MysqlInnoDbDdlFinding, type SignedChangeReceipt,
 } from "@rowlatch/core";
+
+export type PlaygroundDialect = Dialect | "mysql";
 
 export type Input = {
   text: string;
   mode: "sql" | "orm_hook";
   actor: string;
-  dialect: Dialect;
+  dialect: PlaygroundDialect;
   seconds: number;
 };
 export type Preview = Awaited<ReturnType<typeof evaluate>>;
@@ -22,27 +24,30 @@ export async function evaluate(db: MiniRelationalDb, input: Input) {
   const policy = { activeLongTxSeconds: input.seconds };
   const hook = input.mode === "orm_hook" ? evaluateOrmHookCommand(input.text, { catalog, policy }) : null;
   const sql = hook ? hook.embeddedSqlEvaluation?.analysis.raw ?? "" : input.text;
-  const dialect = hook?.embeddedSqlEvaluation?.analysis.dialect ?? input.dialect;
-  catalog.dialect = dialect;
-  const analysis = analyzeSqlBatch(sql, dialect);
+  const coreDialect: Dialect = hook?.embeddedSqlEvaluation?.analysis.dialect
+    ?? (input.dialect === "sqlite" ? "sqlite" : "postgres");
+  const displayDialect: PlaygroundDialect = hook?.embeddedSqlEvaluation?.analysis.dialect ?? input.dialect;
+  catalog.dialect = coreDialect;
+  const analysis = analyzeSqlBatch(sql, coreDialect);
   const statement = analysis.statements[0];
   const supported = statement && ["DML_DELETE", "DML_UPDATE", "DML_INSERT", "DDL_TRUNCATE"].includes(statement.category)
     && statement.cteMutations.length <= 1 && !analysis.isMultiStatement
     && catalog.tables.some((t) => t.name === statement.targetTable?.toLowerCase());
   const snapshot = supported ? await db.simulateBlastRadius(sql) : null;
   const result = hook ?? evaluateSql(sql, {
-    dialect, catalog, policy,
+    dialect: coreDialect, catalog, policy,
     observedRootRows: snapshot?.blast.rootRowCount,
     observedCascadeRows: snapshot?.blast.cascadeRowCount,
   });
   const hazards = "lockHazards" in result ? result.lockHazards : result.embeddedSqlEvaluation?.lockHazards ?? [];
+  const mysqlDdl: MysqlInnoDbDdlFinding | null = displayDialect === "mysql" && sql ? analyzeMysqlInnoDbDdl(sql) : null;
   let unavailable = "";
   if (hook) unavailable = `ORM analysis only · Hook exit code ${hook.exitCode}. Shell commands never run.`;
   else if (result.verdict === "BLOCK") unavailable = "Policy blocked this input. Edit the statement to try again.";
   else if (!snapshot) unavailable = "Row simulation supports a single INSERT, UPDATE or DELETE on a sandbox table.";
   else if (!snapshot.blast.reversible) unavailable = snapshot.blast.irreversibilityReasons.join(" ");
   else unavailable = validateChanges(db, snapshot);
-  return { input, dialect, sql, snapshot, hazards, hook, result, unavailable };
+  return { input, dialect: coreDialect, displayDialect, sql, snapshot, hazards, mysqlDdl, hook, result, unavailable };
 }
 
 // MiniRelationalDb models row changes without a full SQL constraint engine.

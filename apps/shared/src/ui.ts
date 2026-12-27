@@ -68,7 +68,7 @@ export function brand(title: string) {
     d: "M3 8 17 1l14 7-14 7z M3 13l14 7 14-7v5l-14 7-14-7z M3 23l14 7 14-7v4l-14 7-14-7z",
     fill: "currentColor",
   }));
-  return el("div", "brand", mark, el("strong", "", "RowLatch"), el("span", "version", "v0.1.0"),
+  return el("div", "brand", mark, el("strong", "", "RowLatch"), el("span", "version", "v0.4.0"),
     el("span", "slash", "/"), el("h1", "", title));
 }
 
