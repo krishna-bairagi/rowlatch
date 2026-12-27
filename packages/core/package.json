@@ -1,10 +1,25 @@
 {
   "name": "@rowlatch/core",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "type": "module",
   "main": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts"
   },
-  "dependencies": {}
+  "dependencies": {},
+  "license": "Apache-2.0",
+  "homepage": "https://rowlatch-playground-krishna-bairagis-projects-3d510404.vercel.app",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/krishna-bairagi/rowlatch.git",
+    "directory": "packages/core"
+  },
+  "bugs": {
+    "url": "https://github.com/krishna-bairagi/rowlatch/issues"
+  },
+  "description": "Zero-dependency Postgres/MySQL/SQLite mutation airlock, FK cascade prover, DDL lock & Expand-Contract migration verifier, SQL SELECT grain witness prover & CAS UNDO engine.",
+  "files": [
+    "src",
+    "README.md"
+  ]
 }

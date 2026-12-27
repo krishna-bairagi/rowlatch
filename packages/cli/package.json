@@ -1,6 +1,6 @@
 {
   "name": "@rowlatch/cli",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "type": "module",
   "bin": {
     "rowlatch": "./src/index.ts"
@@ -8,5 +8,15 @@
   "dependencies": {
     "@rowlatch/core": "workspace:*",
     "@rowlatch/daemon": "workspace:*"
+  },
+  "license": "Apache-2.0",
+  "homepage": "https://rowlatch-playground-krishna-bairagis-projects-3d510404.vercel.app",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/krishna-bairagi/rowlatch.git",
+    "directory": "packages/cli"
+  },
+  "bugs": {
+    "url": "https://github.com/krishna-bairagi/rowlatch/issues"
   }
 }
