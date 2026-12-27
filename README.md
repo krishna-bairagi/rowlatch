@@ -5,12 +5,26 @@
 [![CI](https://github.com/krishna-bairagi/rowlatch/actions/workflows/ci.yml/badge.svg)](https://github.com/krishna-bairagi/rowlatch/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
-**Live Zero-Mock Interactive Browser Playground:** https://rowlatch-playground-krishna-bairagis-projects-3d510404.vercel.app
+**Live Zero-Mock Interactive Browser Playground (`v0.5.0`):** https://rowlatch-playground-krishna-bairagis-projects-3d510404.vercel.app
 
-> **The Autonomous Agent Safety Trilogy**
-> 1. **[ShroudKey](https://github.com/krishna-bairagi/shroudkey)** — *Secrets & Network Perimeter* ("Never give an agent raw API keys.")
-> 2. **[AlibiLock](https://github.com/krishna-bairagi/alibilock)** — *Code & Test Causality* ("Never trust an agent's unverified test claims.")
-> 3. **`RowLatch`** — *Stateful Database Mutation Airlock* ("Never let an agent mutate, cascade-wipe, or lock your database blind.")
+### 3-Second SHA-256 Verified Install (`v0.5.0`)
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/krishna-bairagi/rowlatch/main/install.sh | sh
+rowlatch demo
+```
+
+### Part of the 5-Layer Autonomous Agent Safety Quintet (`v0.5.0`)
+
+| Plane | Flagship | Live Browser Playground | Responsibility |
+| :--- | :--- | :--- | :--- |
+| **1. Secrets & Egress** | **[ShroudKey](https://github.com/krishna-bairagi/shroudkey)** | [Live Playground](https://shroudkey-playground-krishna-bairagis-projects-3d510404.vercel.app) | Ghost tokens, SigV4, Tier-2 TLS, MCP rug-pull & Dual-Lattice Trifecta |
+| **2. Code Causality** | **[AlibiLock](https://github.com/krishna-bairagi/alibilock)** | [Live Playground](https://alibilock-playground-krishna-bairagis-projects-3d510404.vercel.app) | Coding-agent transcript causality, anti-test-gaming & PR dossiers |
+| **3. Internal SQL** | **`RowLatch`** | [Live Playground](https://rowlatch-playground-krishna-bairagis-projects-3d510404.vercel.app) | Postgres/MySQL/SQLite FK cascades, DDL locks, SQL grain & CAS UNDO |
+| **4. External APIs** | **[IdemSeal](https://github.com/krishna-bairagi/idemseal)** | [Live Playground](https://idemseal-playground-krishna-bairagis-projects-3d510404.vercel.app) | Side-effect idempotency, 504 read-back, webhooks, Escrow & LIFO sagas |
+| **5. Browser / DOM** | **[DomClamp](https://github.com/krishna-bairagi/domclamp)** | [Live Playground](https://domclamp-playground-krishna-bairagis-projects-3d510404.vercel.app) | DOM TOCTOU witness, hidden-AXTree firewall & Live 5-Plane Quintet Studio |
+
+> Track all 5 Flagships, live playgrounds & CI status on the **[AI Lab Radar Dashboard](https://ai-lab-radar-krishna-bairagis-projects-3d510404.vercel.app)**.
 
 ---
 
