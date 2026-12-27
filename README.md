@@ -3,18 +3,28 @@
 **Let your AI agent write SQL. Never let it drop, lock, or silently cascade-wipe your database.**
 
 [![CI](https://github.com/krishna-bairagi/rowlatch/actions/workflows/ci.yml/badge.svg)](https://github.com/krishna-bairagi/rowlatch/actions/workflows/ci.yml)
+[![Release & SLSA](https://github.com/krishna-bairagi/rowlatch/actions/workflows/release.yml/badge.svg)](https://github.com/krishna-bairagi/rowlatch/actions/workflows/release.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
-**Live Zero-Mock Interactive Browser Playground (`v0.5.0`):** https://rowlatch-playground-krishna-bairagis-projects-3d510404.vercel.app
+**Live Zero-Mock Interactive Browser Playground (`v0.6.0`):** https://rowlatch-playground-krishna-bairagis-projects-3d510404.vercel.app
 
-### 3-Second SHA-256 Verified Install (`v0.5.0`)
+### 3-Second SHA-256 Verified Install (`v0.6.0`)
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/krishna-bairagi/rowlatch/main/install.sh | sh
 rowlatch demo
 ```
 
-### Part of the 5-Layer Autonomous Agent Safety Quintet (`v0.5.0`)
+### New in `v0.6.0`: Zero-Downtime Expand-Contract Migration Verifier
+
+Deterministically audits ordered SQL migration sequences (`auditMigrationSequence`) to block missing `SET lock_timeout`, unwaived `DROP/RENAME COLUMN`, `ADD COLUMN ... NOT NULL` without defaults, unvalidated `FOREIGN KEY`/`CHECK` lock scans, and non-`CONCURRENTLY` indexes at 0% FPR.
+
+```bash
+rowlatch migrate-lint migrations/*.sql --json
+```
+
+
+### Part of the 5-Layer Autonomous Agent Safety Quintet (`v0.6.0`)
 
 | Plane | Flagship | Live Browser Playground | Responsibility |
 | :--- | :--- | :--- | :--- |
