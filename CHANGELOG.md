@@ -1,0 +1,32 @@
+# Changelog
+
+All notable changes to **RowLatch** are documented in this file.
+
+## [0.5.0] — 2026-12-27
+
+### Added
+- **PostgreSQL `EXPLAIN (FORMAT JSON)` Cost & Seq-Scan Guard (`packages/core/src/otlp-explain.ts`):** Deterministically blocks runaway large Sequential Scans, Nested Loop row blowups, excessive total planner cost, and external disk sorts before execution.
+- **Unified OpenTelemetry OTLP/HTTP JSON Trace Exporter (`buildRowLatchOtlpTracePayload`):** Zero-dependency `ExportTraceServiceRequest` span emitter mapping SQL verdicts, cascade blast radius, DDL lock hazards, and grain witnesses to OTel spans.
+- **Real Headless Chrome Playwright Playground E2E CI (`tests/browser/`):** Verifies Cascade Wipe, Grain Witness (`PROVEN_BUG_WITH_WITNESS`), MySQL 8.4 dialect, strict CSP, and zero HTTP `4xx/5xx` directly in GitHub Actions CI.
+
+## [0.4.0] — 2026-12-27
+
+### Added
+- **SQL `SELECT` Grain, Join-Fanout, Kleene 3VL & 3-Row Witness Prover:** Parses DDL primary/unique/FK constraints (`parseDdlGrainCatalog`) and proves 1:N join aggregation inflation, Galindo-Legaria `LEFT JOIN` collapse, and nullable `NOT IN` 0-row wipeouts with minimal 3-row counterexamples and 1-click CTE fixes.
+- **Interactive Grain Witness & MySQL 8.4 Playground Tabs:** Live in-browser execution using `@rowlatch/core`.
+
+## [0.3.0] — 2026-12-27
+
+### Added
+- **MySQL 8.4 Binary Wire Codec (`COM_QUERY` / `ERR_Packet`) & InnoDB Online DDL Analyzer:** Detects `ALGORITHM=COPY` table rebuilds, metadata lock stalls, and destructive queries on MySQL 8.4.
+
+## [0.2.0] — 2026-12-27
+
+### Added
+- **Real PostgreSQL 16 Live CI Introspection & Wire Proxy E2E.**
+- **3-Plane Trilogy Proof Bridge (`ShroudKey` + `AlibiLock` + `RowLatch`) & Historical Policy Replay.**
+
+## [0.1.0] — 2026-12-27
+
+### Added
+- Initial release: Zero-Docker SQL mutation airlock, transitive FK-cascade simulator, PG 15–18 DDL lock-queue analyzer, ToCToU drift abort, CAS-guarded surgical `UNDO.sql`, PGv3 binary wire proxy, MCP airlock, Local Studio, and Vercel Browser Playground.
