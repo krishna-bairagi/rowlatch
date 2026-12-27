@@ -14,6 +14,7 @@
     "build:playground": "bun build apps/playground/src/main.ts apps/shared/base.css --outdir apps/playground/public --root apps --entry-naming '[name].[ext]' --target browser --minify",
     "build:studio": "bun build apps/studio/src/main.ts apps/shared/base.css --outdir apps/studio/public --root apps --entry-naming '[name].[ext]' --target browser --minify",
     "build": "bun run build:cli && bun run build:playground && bun run build:studio",
+    "test:ui": "bun run build:playground && bun run tests/browser/run.ts",
     "demo": "bun run packages/cli/src/index.ts demo"
   },
   "dependencies": {

@@ -73,3 +73,7 @@ jobs:
           test -s apps/studio/public/main.js
           bun run dist/rowlatch.js demo
           bun run dist/rowlatch.js doctor
+      - name: Exercise live Playground DOM, Grain Witness & strict CSP in Chrome
+        run: |
+          bun add --no-save playwright-core@1.55.0
+          CHROME_BIN="$(command -v google-chrome)" bun run test:ui
