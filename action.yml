@@ -24,6 +24,10 @@ inputs:
     description: "Fail CI on HOLD_APPROVAL as well as BLOCK"
     required: false
     default: "false"
+  expand-contract:
+    description: "Also run v0.6.0 Zero-Downtime Expand-Contract migration sequence linting"
+    required: false
+    default: "true"
 
 runs:
   using: "composite"
@@ -46,20 +50,32 @@ runs:
         RL_CATALOG: ${{ inputs.catalog }}
         RL_SARIF: ${{ inputs.sarif }}
         RL_STRICT: ${{ inputs.strict }}
+        RL_EXPAND_CONTRACT: ${{ inputs.expand-contract }}
         RL_ACTION_PATH: ${{ github.action_path }}
+        RL_WORKSPACE: ${{ github.workspace }}
       run: |
         set -euo pipefail
+        resolve_path() { [[ "$1" = /* ]] && echo "$1" || echo "$RL_WORKSPACE/$1"; }
         ARGS=(check --dialect "$RL_DIALECT")
         if [ -n "$RL_CATALOG" ]; then
-          ARGS+=(--catalog "$RL_CATALOG")
+          ARGS+=(--catalog "$(resolve_path "$RL_CATALOG")")
         fi
         if [ -n "$RL_SARIF" ]; then
-          ARGS+=(--sarif "$RL_SARIF")
+          ARGS+=(--sarif "$(resolve_path "$RL_SARIF")")
         fi
         if [ "$RL_STRICT" = "true" ]; then
           ARGS+=(--strict)
         fi
-        # shellcheck disable=SC2206
-        FILE_ARR=($RL_FILES)
-        ARGS+=(-- "${FILE_ARR[@]}")
-        bun run "$RL_ACTION_PATH/packages/cli/src/index.ts" "${ARGS[@]}"
+        RESOLVED_FILES=()
+        while IFS= read -r line; do
+          for token in $line; do
+            [[ -z "$token" ]] && continue
+            RESOLVED_FILES+=("$(resolve_path "$token")")
+          done
+        done <<< "$RL_FILES"
+        ARGS+=(-- "${RESOLVED_FILES[@]}")
+        cd "$RL_ACTION_PATH"
+        bun run --no-env-file "$RL_ACTION_PATH/packages/cli/src/index.ts" "${ARGS[@]}"
+        if [ "$RL_EXPAND_CONTRACT" = "true" ]; then
+          bun run --no-env-file "$RL_ACTION_PATH/packages/cli/src/index.ts" migrate-lint "${RESOLVED_FILES[@]}"
+        fi
