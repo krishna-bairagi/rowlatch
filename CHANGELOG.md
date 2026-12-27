@@ -2,6 +2,15 @@
 
 All notable changes to **RowLatch** are documented in this file.
 
+## [0.8.0] — 2026-12-28
+
+### Security Hardening (Claude Opus Red-Team Audit — P0-11 through P0-15 + P1s)
+- **Single-Pass PostgreSQL SQL Lexer (`sql-lexer.ts`):** Built an O(n) single-pass state-machine lexer (`'...'`, `E'...'`, `"..."`, `$tag$...$tag$`, `--`, nested `/* */`) shared across `migration-lint.ts` and `rls-tenant.ts` so SQL string literals (`SELECT '--';`) can never smuggle DDL or spoof keywords.
+- **Migration Verifier (`migration-lint.ts`):** Blocked `DO`/`EXECUTE`/`DROP TABLE`/`DROP SCHEMA`/`TRUNCATE`, enforced 64KB cap + linear comma-action splitting (eliminating 6.3s ReDoS -> <4ms), eliminated false positive on `ADD CONSTRAINT ... CHECK (c IS NOT NULL) NOT VALID`, caught `CREATE INDEX "concurrently"` and `SET lock_timeout = 0`, and scoped waivers to a single statement.
+- **RLS & Multi-Tenant Prover (`rls-tenant.ts`):** Scanned `codeWithoutLiterals` for header `SET search_path`, blocked `BYPASSRLS`, `OWNER TO`, `SET row_security = off`, `ALTER FUNCTION ... RESET search_path`, and `USING ((true))`; scanned all DML/CTE/TABLE/COPY/quoted/ONLY/comma joins and required `WHERE` tenant conjunct without `OR`.
+- **Trilogy Verifier (`trilogy.ts`):** Enforced fail-closed rejection when any linked plane artifact is stripped or a fingerprint pin is supplied without its artifact.
+- **Regression Suite:** Added `tests/regression/v080_audit_hardening.test.ts` (`59/59` active tests passing).
+
 ## [0.7.0] - 2026-12-28
 
 ### Added

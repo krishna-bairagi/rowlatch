@@ -257,20 +257,38 @@ export async function verifyTrilogyBundle(opts: TrilogyVerificationOptions): Pro
   const crossLinkErrors: string[] = [];
   const links = opts.rowlatchReceipt.payload.trilogyLinks;
 
-  if (shroudkeyPlane.present && links?.shroudkeyReceiptHash) {
+  // P0-15: Fail closed if RowLatch trilogyLinks commits to a plane whose artifact was stripped,
+  // or if a pin was supplied for a missing plane, or if trilogyLinks omits a supplied plane's digest!
+  if (links?.shroudkeyReceiptHash && !shroudkeyPlane.present) {
+    crossLinkErrors.push(
+      `ShroudKey artifact missing: RowLatch trilogyLinks commits to ${links.shroudkeyReceiptHash.slice(0, 12)}...`
+    );
+  } else if (opts.shroudkeyPinnedFingerprint && !shroudkeyPlane.present) {
+    crossLinkErrors.push("ShroudKey pinned fingerprint provided but shroudkeyReceipt artifact is missing.");
+  } else if (shroudkeyPlane.present && links?.shroudkeyReceiptHash) {
     if (links.shroudkeyReceiptHash.toLowerCase() !== (shroudkeyPlane.digest ?? "").toLowerCase()) {
       crossLinkErrors.push(
         `ShroudKey cross-link mismatch: RowLatch references ${links.shroudkeyReceiptHash}, got ${shroudkeyPlane.digest}.`
       );
     }
+  } else if (shroudkeyPlane.present && links && !links.shroudkeyReceiptHash) {
+    crossLinkErrors.push("Unlinked ShroudKey artifact: RowLatch trilogyLinks does not commit to shroudkeyReceiptHash.");
   }
 
-  if (alibilockPlane.present && links?.alibilockDossierHash) {
+  if (links?.alibilockDossierHash && !alibilockPlane.present) {
+    crossLinkErrors.push(
+      `AlibiLock artifact missing: RowLatch trilogyLinks commits to ${links.alibilockDossierHash.slice(0, 12)}...`
+    );
+  } else if (opts.alibilockPinnedFingerprint && !alibilockPlane.present) {
+    crossLinkErrors.push("AlibiLock pinned fingerprint provided but alibilockDossier artifact is missing.");
+  } else if (alibilockPlane.present && links?.alibilockDossierHash) {
     if (links.alibilockDossierHash.toLowerCase() !== (alibilockPlane.digest ?? "").toLowerCase()) {
       crossLinkErrors.push(
         `AlibiLock cross-link mismatch: RowLatch references ${links.alibilockDossierHash}, got ${alibilockPlane.digest}.`
       );
     }
+  } else if (alibilockPlane.present && links && !links.alibilockDossierHash) {
+    crossLinkErrors.push("Unlinked AlibiLock artifact: RowLatch trilogyLinks does not commit to alibilockDossierHash.");
   }
 
   const trilogyRootHash = await sha256Hex(

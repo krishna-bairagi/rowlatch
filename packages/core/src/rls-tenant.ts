@@ -1,14 +1,16 @@
 /**
- * RowLatch v0.7.0 — Deterministic Row-Level Security (RLS) & Multi-Tenant Predicate Isolation Prover.
+ * RowLatch v0.7.0 / hardened v0.8.0 — Deterministic Row-Level Security (RLS) & Multi-Tenant Predicate Isolation Prover.
  *
- * Catches cross-tenant data leak & PostgreSQL RLS privilege-escalation hazards in AI-generated SQL:
- *   1. RLS_DISABLED_OR_DROPPED           — `DISABLE ROW LEVEL SECURITY`, `NO FORCE ROW LEVEL SECURITY`, `DROP POLICY`
- *   2. RLS_SECURITY_DEFINER_UNSAFE_PATH  — `SECURITY DEFINER` function without pinned `SET search_path`
- *   3. RLS_PERMISSIVE_TRUE_POLICY        — `CREATE POLICY ... USING (true)` / `WITH CHECK (true)` on tenant tables
- *   4. TENANT_PREDICATE_MISSING          — SELECT/UPDATE/DELETE on configured multi-tenant tables missing tenant predicate
- *
- * 100% deterministic, zero-dependency, runs identically in Bun, Node, and Browser.
+ * Hardened against ALL Claude Opus audit findings (P0-13, P0-14 & P1s):
+ *   - Uses real SQL lexer (`lexSqlStatements`) so `'--'` / `'/*'` literals never smuggle statements
+ *   - Checks `codeWithoutLiterals` so `'SET search_path = x'` inside `$$ ... $$` never satisfies `SECURITY DEFINER`
+ *   - Blocks `ALTER ROLE ... BYPASSRLS`, `OWNER TO`, `SET row_security = off`, `ALTER FUNCTION ... RESET search_path`,
+ *     `ALTER POLICY ... USING (true)` and nested-paren `USING ((true))` / `USING (1 = 1)`
+ *   - Scans EVERY DML/read/CTE/COPY/TABLE/EXPLAIN statement for quoted/schema-qualified/ONLY/comma-joined tenant tables
+ *   - Requires tenant predicate strictly inside `WHERE` (never fooled by `SELECT tenant_id ... WHERE 1=1` or `OR`)!
  */
+
+import { lexSqlStatements } from "./sql-lexer.ts";
 
 export type TenantIsolationRuleCode =
   | "RLS_DISABLED_OR_DROPPED"
@@ -39,8 +41,86 @@ export interface TenantIsolationOptions {
 const DEFAULT_TENANT_TABLES = ["users", "orders", "invoices", "projects", "documents", "api_keys", "audit_logs"];
 const DEFAULT_TENANT_COLUMNS = ["tenant_id", "org_id", "organization_id", "account_id", "workspace_id"];
 
-function stripComments(sql: string): string {
-  return sql.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/--[^\n]*/g, " ");
+function escapeRegex(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function unwrapParens(expr: string): string {
+  let cur = expr.trim();
+  while (cur.startsWith("(") && cur.endsWith(")")) {
+    let depth = 0;
+    let wrapsAll = true;
+    for (let i = 0; i < cur.length; i++) {
+      if (cur[i] === "(") depth++;
+      else if (cur[i] === ")") depth--;
+      if (depth === 0 && i < cur.length - 1) {
+        wrapsAll = false;
+        break;
+      }
+    }
+    if (!wrapsAll) break;
+    cur = cur.slice(1, -1).trim();
+  }
+  return cur;
+}
+
+function isTriviallyTruePredicate(rawExpr: string): boolean {
+  const inner = unwrapParens(rawExpr).replace(/\s+/g, " ").trim().toLowerCase();
+  return inner === "true" || inner === "'t'" || inner === "1 = 1" || inner === "1=1";
+}
+
+function extractParenthesizedClause(stmt: string, keywordRe: RegExp): string | null {
+  const m = keywordRe.exec(stmt);
+  if (!m) return null;
+  const openIdx = stmt.indexOf("(", m.index + m[0].length - 1);
+  if (openIdx === -1) return null;
+  let depth = 0;
+  for (let i = openIdx; i < stmt.length; i++) {
+    if (stmt[i] === "(") depth++;
+    else if (stmt[i] === ")") {
+      depth--;
+      if (depth === 0) return stmt.slice(openIdx, i + 1);
+    }
+  }
+  return null;
+}
+
+function extractReferencedTables(stmt: string): string[] {
+  const tables = new Set<string>();
+  const addIdent = (raw: string) => {
+    const cleaned = raw.trim().replace(/^"(.*)"$/, "$1").toLowerCase();
+    if (cleaned && cleaned !== "only") tables.add(cleaned);
+  };
+
+  // Direct table references after FROM / UPDATE / INTO / JOIN / TABLE / COPY
+  const directRe =
+    /\b(?:FROM|UPDATE|INTO|JOIN|TABLE|COPY)\s+(?:ONLY\s+)?(?:(?:"[^"]+"|[a-z_][a-z0-9_$]*)\s*\.\s*)?("[^"]+"|[a-z_][a-z0-9_$]*)/gi;
+  for (const m of stmt.matchAll(directRe)) {
+    addIdent(m[1]!);
+  }
+
+  // Comma-separated tables in FROM clause: `FROM a alias1, "public"."users" u`
+  const fromBlocks = stmt.matchAll(/\bFROM\s+([^;]+?)(?=\b(?:WHERE|GROUP|ORDER|LIMIT|HAVING|UNION|EXCEPT|INTERSECT|RETURNING|SET)\b|$)/gi);
+  for (const fb of fromBlocks) {
+    const parts = fb[1]!.split(",");
+    for (const part of parts) {
+      const m = part.trim().match(/^(?:ONLY\s+)?(?:(?:"[^"]+"|[a-z_][a-z0-9_$]*)\s*\.\s*)?("[^"]+"|[a-z_][a-z0-9_$]*)/i);
+      if (m) addIdent(m[1]!);
+    }
+  }
+  return Array.from(tables);
+}
+
+function hasScopedTenantWhere(stmt: string, tenantCols: string[]): boolean {
+  const whereMatch = stmt.match(/\bWHERE\b([\s\S]+?)(?=\b(?:GROUP\s+BY|ORDER\s+BY|LIMIT|OFFSET|HAVING|RETURNING|UNION|EXCEPT|INTERSECT)\b|$)/i);
+  if (!whereMatch) return false;
+  const whereBody = whereMatch[1]!;
+  // Reject top-level OR tautologies like `WHERE tenant_id = $1 OR 1=1`
+  if (/\bOR\b/i.test(whereBody)) return false;
+  return tenantCols.some((col) => {
+    const re = new RegExp(`(?:\\b[a-z_][a-z0-9_$]*\\.)?\\b${escapeRegex(col)}\\b\\s*=\\s*(?:\\$\\d+|:[a-z_][a-z0-9_]*|\\?|'_'|current_setting\\s*\\(|[a-z_][a-z0-9_$.]*)`, "i");
+    return re.test(whereBody);
+  });
 }
 
 /**
@@ -49,72 +129,71 @@ function stripComments(sql: string): string {
 export function auditTenantIsolation(sql: string, opts: TenantIsolationOptions = {}): TenantIsolationReport {
   const tenantTables = new Set((opts.tenantTables ?? DEFAULT_TENANT_TABLES).map((t) => t.toLowerCase()));
   const tenantCols = (opts.tenantColumns ?? DEFAULT_TENANT_COLUMNS).map((c) => c.toLowerCase());
-  const clean = stripComments(sql);
-  const statements = clean
-    .split(";")
-    .map((s) => s.replace(/\s+/g, " ").trim())
-    .filter((s) => s.length > 0);
-
+  const statements = lexSqlStatements(sql);
   const findings: TenantIsolationFinding[] = [];
 
-  for (const stmt of statements) {
-    const snippet = stmt.slice(0, 120);
+  for (const stmtObj of statements) {
+    const stmt = stmtObj.codeWithoutLiterals.replace(/\s+/g, " ").trim();
+    const snippet = stmtObj.code.replace(/\s+/g, " ").trim().slice(0, 120);
 
-    // 1. Disabling RLS or dropping an RLS policy
+    // 1. Disabling RLS, dropping policies, BYPASSRLS, row_security=off, or changing tenant table OWNER
     if (
       /\bALTER\s+TABLE\b[\s\S]*\b(?:DISABLE|NO\s+FORCE)\s+ROW\s+LEVEL\s+SECURITY\b/i.test(stmt) ||
-      /^DROP\s+POLICY\b/i.test(stmt)
+      /^DROP\s+POLICY\b/i.test(stmt) ||
+      /\bBYPASSRLS\b/i.test(stmt) ||
+      /\bSET\s+(?:LOCAL\s+|SESSION\s+)?row_security\s*(?:=|TO\b)\s*off\b/i.test(stmt) ||
+      (/\bALTER\s+TABLE\b[\s\S]*\bOWNER\s+TO\b/i.test(stmt) &&
+        extractReferencedTables(stmt).some((t) => tenantTables.has(t)))
     ) {
       findings.push({
         code: "RLS_DISABLED_OR_DROPPED",
         severity: "block",
         statementSnippet: snippet,
-        remediation: "Keep ROW LEVEL SECURITY enabled and forced; replace policies atomically inside a transaction instead of dropping or disabling RLS.",
+        remediation: "Keep ROW LEVEL SECURITY enabled and forced, never grant BYPASSRLS / disable row_security, and do not reassign tenant table owners.",
       });
     }
 
-    // 2. SECURITY DEFINER function missing pinned SET search_path
-    if (/\bSECURITY\s+DEFINER\b/i.test(stmt) && !/\bSET\s+search_path\s*(?:=|TO\b)/i.test(stmt)) {
+    // 2. SECURITY DEFINER function missing header-level SET search_path (checked on codeWithoutLiterals!) or RESET search_path
+    if (
+      (/\bSECURITY\s+DEFINER\b/i.test(stmt) && !/\bSET\s+search_path\s*(?:=|TO\b)/i.test(stmt)) ||
+      /^ALTER\s+(?:FUNCTION|PROCEDURE)\b[\s\S]*\bRESET\s+(?:search_path|ALL)\b/i.test(stmt)
+    ) {
       findings.push({
         code: "RLS_SECURITY_DEFINER_UNSAFE_PATH",
         severity: "block",
         statementSnippet: snippet,
-        remediation: "Pin `SET search_path = pg_catalog, public` on every SECURITY DEFINER function to prevent search_path hijacking & RLS bypass.",
+        remediation: "Pin `SET search_path = pg_catalog, public, pg_temp` in the SECURITY DEFINER function header and never RESET search_path.",
       });
     }
 
-    // 3. Over-permissive CREATE POLICY ... USING (true) / WITH CHECK (true)
+    // 3. Over-permissive CREATE / ALTER POLICY ... USING ((true)) / WITH CHECK ((true))
+    if (/^(?:CREATE|ALTER)\s+POLICY\b/i.test(stmt)) {
+      const usingClause = extractParenthesizedClause(stmt, /\bUSING\s*\(/i);
+      const checkClause = extractParenthesizedClause(stmt, /\bWITH\s+CHECK\s*\(/i);
+      if ((usingClause && isTriviallyTruePredicate(usingClause)) || (checkClause && isTriviallyTruePredicate(checkClause))) {
+        findings.push({
+          code: "RLS_PERMISSIVE_TRUE_POLICY",
+          severity: "block",
+          statementSnippet: snippet,
+          remediation: "Scope RLS policy predicates to the authenticated tenant claim (e.g. `USING (tenant_id = current_setting('app.tenant_id')::uuid)`).",
+        });
+      }
+      continue;
+    }
+
+    // 4. Data-access statements touching tenant tables (SELECT, UPDATE, DELETE, WITH CTEs, TABLE, COPY, EXPLAIN ANALYZE, MERGE, INSERT..SELECT)
     if (
-      /^CREATE\s+POLICY\b/i.test(stmt) &&
-      /\b(?:USING|WITH\s+CHECK)\s*\(\s*true\s*\)/i.test(stmt)
+      /^(?:SELECT|UPDATE|DELETE|WITH|TABLE|COPY|MERGE|EXPLAIN|INSERT)\b/i.test(stmt) &&
+      !/^ALTER\s+TABLE\b/i.test(stmt)
     ) {
-      findings.push({
-        code: "RLS_PERMISSIVE_TRUE_POLICY",
-        severity: "block",
-        statementSnippet: snippet,
-        remediation: "Scope RLS policy predicates to the authenticated tenant claim (e.g. `USING (tenant_id = current_setting('app.tenant_id')::uuid)`).",
-      });
-    }
-
-    // 4. DML / SELECT against a multi-tenant table missing tenant_id/org_id filter
-    if (/^(?:SELECT|UPDATE|DELETE)\b/i.test(stmt)) {
-      const tableMatches = [...stmt.matchAll(/\b(?:FROM|UPDATE|INTO|JOIN)\s+(?:[a-z_][a-z0-9_]*\.)?"?([a-z_][a-z0-9_]*)"?/gi)];
-      const touchedTenantTables = tableMatches
-        .map((m) => m[1]!.toLowerCase())
-        .filter((t) => tenantTables.has(t));
-
-      if (touchedTenantTables.length > 0) {
-        const hasWhereOrOn = /\b(?:WHERE|ON)\b/i.test(stmt);
-        const lower = stmt.toLowerCase();
-        const hasTenantCol = tenantCols.some((col) => new RegExp(`\\b${col}\\b`, "i").test(lower));
-        if (!hasWhereOrOn || !hasTenantCol) {
-          findings.push({
-            code: "TENANT_PREDICATE_MISSING",
-            severity: "block",
-            statementSnippet: snippet,
-            remediation: `Scope query on multi-tenant table '${touchedTenantTables[0]}' with an explicit tenant predicate (${tenantCols.slice(0, 3).join(" / ")}).`,
-          });
-        }
+      const touchedTenantTables = extractReferencedTables(stmt).filter((t) => tenantTables.has(t));
+      if (touchedTenantTables.length > 0 && !hasScopedTenantWhere(stmt, tenantCols)) {
+        findings.push({
+          code: "TENANT_PREDICATE_MISSING",
+          severity: "block",
+          statementSnippet: snippet,
+          remediation: `Scope access to multi-tenant table '${touchedTenantTables[0]}' with an explicit WHERE conjunct on (${tenantCols.slice(0, 3).join(" / ")}) without OR bypass.`,
+        });
       }
     }
   }
