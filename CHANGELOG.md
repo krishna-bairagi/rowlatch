@@ -2,6 +2,12 @@
 
 All notable changes to **RowLatch** are documented in this file.
 
+## [1.1.0] — 2026-12-28
+
+### Drop-In SQL Query Airlock Middleware (`createRowLatchQueryGuard`)
+- **In-Process SQL Driver Guard (`query-middleware.ts`):** Drop-in async query interceptor compatible with `pg.Pool`, `postgres.js`, Drizzle, and Prisma `$queryRawUnsafe` running `evaluateSql`, `auditTenantIsolation`, and `auditMigrationSequence` BEFORE any SQL reaches the database wire.
+- **Tests:** Added `tests/e2e/v110_query_middleware.test.ts` (`62/62` active tests passing).
+
 ## [1.0.0] — 2026-12-28
 
 ### General Availability (`v1.0.0` GA — 5-Plane Autonomous Agent Safety Quintet)
