@@ -43,6 +43,9 @@ try {
   await page.locator("#panel").getByText(/MIG_NON_CONCURRENT_INDEX/i).first().waitFor({ state: "visible" });
   await page.getByRole("button", { name: /Clean Expand-Contract/i }).click();
   await page.locator("#panel").getByText(/MIGRATION_SEQUENCE_PASSED/i).first().waitFor({ state: "visible" });
+  await page.locator("#panel").getByText(/RLS_DISABLED_OR_DROPPED/i).first().waitFor({ state: "visible" });
+  await page.getByRole("button", { name: /Clean Tenant Isolation/i }).click();
+  await page.locator("#panel").getByText(/RLS_ISOLATION_PASSED/i).first().waitFor({ state: "visible" });
 
   // Mobile layout check
   await page.setViewportSize({ width: 390, height: 844 });

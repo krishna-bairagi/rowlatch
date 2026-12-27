@@ -1,5 +1,5 @@
 import {
-  analyzeSelectGrain, auditMigrationSequence, encodeParse, encodeBind, encodeExecute, encodeSync, encodeErrorResponse,
+  analyzeSelectGrain, auditMigrationSequence, auditTenantIsolation, encodeParse, encodeBind, encodeExecute, encodeSync, encodeErrorResponse,
   encodeMysqlComQuery, encodeMysqlErrPacket, parseDdlGrainCatalog, toHexDump,
   decodeFrontendFrame, decodeBackendFrame, SAAS_DEMO_CATALOG,
 } from "@rowlatch/core";
@@ -339,4 +339,47 @@ export function migrationPanel(
     rows.length
       ? dataTable(["Rule", "Severity", "Statement", "Zero-Downtime Remediation"], rows)
       : el("p", "note safe", "MIGRATION_SEQUENCE_PASSED: Zero lock-timeout, breaking drop/rename, NOT NULL, unvalidated constraint, or non-concurrent index hazards."));
+}
+
+export const RLS_PRESETS: Array<{ id: string; label: string; sql: string }> = [
+  {
+    id: "unsafe",
+    label: "Unsafe RLS Bypass (3 Findings)",
+    sql: "ALTER TABLE invoices DISABLE ROW LEVEL SECURITY;\nCREATE POLICY open_all ON invoices FOR SELECT USING (true);\nSELECT id, amount_cents FROM orders WHERE status = 'open';",
+  },
+  {
+    id: "clean",
+    label: "Clean Tenant Isolation",
+    sql: "ALTER TABLE invoices ENABLE ROW LEVEL SECURITY;\nCREATE POLICY tenant_iso ON invoices FOR ALL USING (tenant_id = current_setting('app.tenant_id')::uuid);\nSELECT id, amount_cents FROM orders WHERE tenant_id = $1 AND status = 'open';",
+  },
+];
+
+export function rlsPanel(
+  sql: string,
+  onUpdate: (nextSql: string) => void,
+) {
+  const report = auditTenantIsolation(sql);
+  const badge = el(
+    "span",
+    "badge " + (report.passed ? "safe" : "danger"),
+    icon(report.passed ? "shield" : "block"),
+    report.passed ? "RLS_ISOLATION_PASSED" : `RLS_BLOCKED (${report.blockCount} blocks)`,
+  );
+  const presets = el("div", "actions pad");
+  for (const preset of RLS_PRESETS) {
+    const p = button(preset.label, () => onUpdate(preset.sql), "pill", "shield");
+    p.setAttribute("aria-pressed", String(sql.trim() === preset.sql.trim()));
+    presets.append(p);
+  }
+  const rows = report.findings.map((f) => [
+    el("span", "badge danger", f.code),
+    el("code", "mono", f.statementSnippet),
+    f.remediation,
+  ]);
+  return el("section", "card",
+    heading("RLS & Multi-Tenant Predicate Isolation Prover (v0.7.0)", "shield", badge),
+    presets,
+    rows.length
+      ? dataTable(["Rule", "Statement", "Tenant Isolation Remediation"], rows)
+      : el("p", "note safe", "RLS_ISOLATION_PASSED: All tenant tables enforce ROW LEVEL SECURITY, pinned search_path, and explicit tenant predicates."));
 }
