@@ -14,3 +14,4 @@ export * from "./trilogy.ts";
 export * from "./replay.ts";
 export * from "./mysql-wire.ts";
 export * from "./grain-prover.ts";
+export * from "./otlp-explain.ts";

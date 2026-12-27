@@ -1,6 +1,6 @@
 {
   "name": "rowlatch",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "description": "Zero-Docker database mutation airlock, snapshot FK-cascade blast-radius prover, PG 15-18 DDL lock-queue analyzer, CAS-guarded surgical UNDO.sql & Postgres v3 wire proxy for AI agents.",
   "type": "module",
