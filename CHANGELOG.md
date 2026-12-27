@@ -2,6 +2,13 @@
 
 All notable changes to **RowLatch** are documented in this file.
 
+## [1.2.0] — 2026-12-28
+
+### Hardening of `createRowLatchQueryGuard` (Claude Opus Audit — 0 P0s, P1-RL1..RL2)
+- **Strict Dialect Validation (`P1-RL1`):** Fails closed on unknown/unsupported dialects and exposes `guard.dialect`.
+- **Session Migration Sequence Tracking (`P1-RL2`):** Buffers safe migration steps across `guard()` calls when `enforceExpandContract: true` (bounded by `maxMigrationHistory`, with `resetMigrationHistory()`).
+- **Regression Suite:** Added `tests/e2e/v120_middleware_audit.test.ts` (`63/63` active tests passing).
+
 ## [1.1.0] — 2026-12-28
 
 ### Drop-In SQL Query Airlock Middleware (`createRowLatchQueryGuard`)

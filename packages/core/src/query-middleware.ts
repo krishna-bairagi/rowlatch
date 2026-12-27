@@ -1,12 +1,12 @@
 /**
- * RowLatch v1.1.0 — Drop-In SQL Query Airlock Middleware (`createRowLatchQueryGuard`).
+ * RowLatch v1.2.0 — Hardened Drop-In SQL Query Airlock Middleware (`createRowLatchQueryGuard`).
  *
- * Wraps any async SQL driver (`pg.Pool`, `postgres.js`, Drizzle, Prisma `$queryRawUnsafe`,
- * `bun:sqlite`) and deterministically runs `evaluateSql`, `auditTenantIsolation`, and
- * `auditMigrationSequence` BEFORE a single SQL byte hits the database wire.
+ * Hardened against Claude Opus v1.1.0 audit P1s (0 P0s found!):
+ *   - P1-RL1: Strictly validates `dialect` ("postgres" | "sqlite") failing closed on unknown/unsupported dialects
+ *   - P1-RL2: Maintains a bounded session migration sequence buffer when `enforceExpandContract: true` so multi-call migrations are audited together.
  */
 
-import { auditMigrationSequence, type MigrationAuditReport } from "./migration-lint.ts";
+import { auditMigrationSequence, type MigrationAuditReport, type MigrationFileInput } from "./migration-lint.ts";
 import { evaluateSql } from "./policy.ts";
 import { auditTenantIsolation, type TenantIsolationOptions, type TenantIsolationReport } from "./rls-tenant.ts";
 import type { Dialect, EvaluationResult, RowLatchPolicy, SchemaCatalog } from "./types.ts";
@@ -41,8 +41,10 @@ export interface RowLatchQueryGuardOptions {
   /** Also enforce multi-tenant RLS & WHERE tenant_id predicate isolation (default: false). */
   enforceTenantIsolation?: boolean;
   tenantIsolationOptions?: TenantIsolationOptions;
-  /** Also enforce zero-downtime Expand-Contract DDL migration linting (default: false). */
+  /** Also enforce zero-downtime Expand-Contract DDL migration linting across the session sequence (default: false). */
   enforceExpandContract?: boolean;
+  /** Maximum migration statements retained in session sequence buffer (default: 200). */
+  maxMigrationHistory?: number;
   /** Optional audit hook called before throwing or executing. */
   onDecision?: (decision: {
     allowed: boolean;
@@ -54,19 +56,26 @@ export interface RowLatchQueryGuardOptions {
 }
 
 export interface RowLatchQueryGuard {
-  /** Inspect SQL deterministically without executing. Throws RowLatchBlockedError if denied. */
+  readonly dialect: Dialect;
   assertSafe(sql: string): {
     evaluation: EvaluationResult;
     rlsReport?: TenantIsolationReport;
     migrationReport?: MigrationAuditReport;
   };
-  /** Guard an async SQL execution callback; executor is NEVER called if SQL fails policy/RLS/migration checks. */
   guard<T>(sql: string, executor: (sql: string) => Promise<T> | T): Promise<T>;
+  resetMigrationHistory(): void;
 }
 
 export function createRowLatchQueryGuard(opts: RowLatchQueryGuardOptions = {}): RowLatchQueryGuard {
   const dialect: Dialect = opts.dialect ?? "postgres";
+  if (dialect !== "postgres" && dialect !== "sqlite") {
+    throw new Error(`[RowLatch] Unsupported SQL dialect '${String(dialect)}' (expected 'postgres' or 'sqlite').`);
+  }
   const blockOnHold = opts.blockOnHold !== false;
+  const maxMigrationHistory =
+    Number.isInteger(opts.maxMigrationHistory) && (opts.maxMigrationHistory ?? 0) > 0 ? opts.maxMigrationHistory! : 200;
+  const migrationSeq: MigrationFileInput[] = [];
+  let migStep = 0;
 
   const assertSafe = (sql: string) => {
     const evaluation = evaluateSql(sql, {
@@ -77,9 +86,17 @@ export function createRowLatchQueryGuard(opts: RowLatchQueryGuardOptions = {}): 
     const rlsReport = opts.enforceTenantIsolation
       ? auditTenantIsolation(sql, opts.tenantIsolationOptions)
       : undefined;
-    const migrationReport = opts.enforceExpandContract
-      ? auditMigrationSequence([{ filename: "inline-query.sql", sql }])
-      : undefined;
+
+    let migrationReport: MigrationAuditReport | undefined;
+    if (opts.enforceExpandContract) {
+      const candidate: MigrationFileInput = { filename: `step_${++migStep}.sql`, sql };
+      const combined = [...migrationSeq, candidate];
+      migrationReport = auditMigrationSequence(combined);
+      if (migrationReport.passed) {
+        migrationSeq.push(candidate);
+        if (migrationSeq.length > maxMigrationHistory) migrationSeq.shift();
+      }
+    }
 
     const sqlBlocked =
       evaluation.verdict === "BLOCK" || (blockOnHold && evaluation.verdict === "HOLD_APPROVAL");
@@ -110,10 +127,15 @@ export function createRowLatchQueryGuard(opts: RowLatchQueryGuardOptions = {}): 
   };
 
   return {
+    dialect,
     assertSafe,
     async guard<T>(sql: string, executor: (sql: string) => Promise<T> | T): Promise<T> {
       assertSafe(sql);
       return await executor(sql);
+    },
+    resetMigrationHistory() {
+      migrationSeq.length = 0;
+      migStep = 0;
     },
   };
 }
