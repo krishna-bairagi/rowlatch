@@ -2,6 +2,13 @@
 
 All notable changes to **RowLatch** are documented in this file.
 
+## [0.9.0] — 2026-12-28
+
+### Unified OASIS SARIF 2.1.0 & GitHub PR Code Scanning
+- **Migration & RLS SARIF 2.1.0 (`buildMigrationAuditSarif`, `buildRlsAuditSarif`):** Emits OASIS SARIF 2.1.0 (`ROWLATCH.MIG_*`, `ROWLATCH.RLS_*`) via `rowlatch migrate-lint --sarif <out>` and `rowlatch rls-audit --sarif <out>`.
+- **GitHub Action (`action.yml`):** Added `migrate-sarif`, `rls-file`, and `rls-sarif` inputs running isolated via `--no-env-file`.
+- **Tests:** Added `tests/e2e/v090_sarif_audit.test.ts` (`60/60` active tests passing).
+
 ## [0.8.0] — 2026-12-28
 
 ### Security Hardening (Claude Opus Red-Team Audit — P0-11 through P0-15 + P1s)

@@ -226,3 +226,52 @@ export function auditMigrationSequence(files: MigrationFileInput[]): MigrationAu
     findings,
   };
 }
+
+/**
+ * Formats a RowLatch Expand-Contract Migration Audit Report into OASIS SARIF 2.1.0
+ * for native GitHub PR Code Scanning annotations.
+ */
+export function buildMigrationAuditSarif(report: MigrationAuditReport, version = "0.9.0"): Record<string, unknown> {
+  const ruleMap = new Map<string, Record<string, unknown>>();
+  for (const f of report.findings) {
+    const id = `ROWLATCH.${f.code}`;
+    if (!ruleMap.has(id)) {
+      ruleMap.set(id, {
+        id,
+        shortDescription: { text: `RowLatch zero-downtime migration rule: ${f.code}` },
+        help: { text: f.remediation },
+        defaultConfiguration: { level: f.severity === "block" ? "error" : "warning" },
+      });
+    }
+  }
+  return {
+    $schema: "https://json.schemastore.org/sarif-2.1.0.json",
+    version: "2.1.0",
+    runs: [
+      {
+        tool: {
+          driver: {
+            name: "RowLatch",
+            version,
+            informationUri: "https://github.com/krishna-bairagi/rowlatch",
+            rules: Array.from(ruleMap.values()),
+          },
+        },
+        results: report.findings.map((f) => ({
+          ruleId: `ROWLATCH.${f.code}`,
+          level: f.severity === "block" ? "error" : "warning",
+          message: { text: `${f.remediation} [SQL: ${f.statementSnippet}]` },
+          locations: [
+            {
+              physicalLocation: {
+                artifactLocation: { uri: f.filename || "migration.sql" },
+                region: { startLine: 1 },
+              },
+            },
+          ],
+          properties: { code: f.code, statementSnippet: f.statementSnippet },
+        })),
+      },
+    ],
+  };
+}

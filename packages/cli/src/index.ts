@@ -6,6 +6,8 @@ import { basename, dirname, join, resolve } from "node:path";
 import {
   auditMigrationSequence,
   auditTenantIsolation,
+  buildMigrationAuditSarif,
+  buildRlsAuditSarif,
   buildSarifReport,
   compileUndoPlan,
   computeCascadeGraph,
@@ -345,12 +347,18 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
   if (cmd === "rls-audit") {
     const file = positional[1];
     if (!file) {
-      console.error("Usage: rowlatch rls-audit <file.sql> [--tables t1,t2] [--json]");
+      console.error("Usage: rowlatch rls-audit <file.sql> [--tables t1,t2] [--sarif rls.sarif] [--json]");
       return 2;
     }
     const sqlText = readFileSync(resolve(cwd, file), "utf8");
     const tenantTables = typeof flags.tables === "string" ? flags.tables.split(",").map((s) => s.trim()).filter(Boolean) : undefined;
     const report = auditTenantIsolation(sqlText, tenantTables ? { tenantTables } : {});
+    if (typeof flags.sarif === "string") {
+      const sarifOut = resolve(cwd, flags.sarif);
+      mkdirSync(dirname(sarifOut), { recursive: true });
+      writeFileSync(sarifOut, JSON.stringify(buildRlsAuditSarif(report, file, "0.9.0"), null, 2) + "\n", "utf8");
+      console.log(`Wrote SARIF 2.1.0 report to ${flags.sarif}`);
+    }
     if (flags.json === true) {
       console.log(JSON.stringify(report, null, 2));
     } else {
@@ -365,7 +373,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
   if (cmd === "migrate-lint") {
     const files = positional.slice(1);
     if (files.length === 0) {
-      console.error("Usage: rowlatch migrate-lint <migration.sql...> [--json]");
+      console.error("Usage: rowlatch migrate-lint <migration.sql...> [--sarif migration.sarif] [--json]");
       return 2;
     }
     const inputs = files.map((file) => {
@@ -376,6 +384,12 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       return { filename: file, sql: readFileSync(abs, "utf8") };
     });
     const report = auditMigrationSequence(inputs);
+    if (typeof flags.sarif === "string") {
+      const sarifOut = resolve(cwd, flags.sarif);
+      mkdirSync(dirname(sarifOut), { recursive: true });
+      writeFileSync(sarifOut, JSON.stringify(buildMigrationAuditSarif(report, "0.9.0"), null, 2) + "\n", "utf8");
+      console.log(`Wrote SARIF 2.1.0 report to ${flags.sarif}`);
+    }
     if (flags.json === true) {
       console.log(JSON.stringify(report, null, 2));
     } else {

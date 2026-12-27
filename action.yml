@@ -28,6 +28,18 @@ inputs:
     description: "Also run v0.6.0 Zero-Downtime Expand-Contract migration sequence linting"
     required: false
     default: "true"
+  migrate-sarif:
+    description: "Optional v0.9.0 SARIF 2.1.0 output path for Expand-Contract migration lint findings"
+    required: false
+    default: ""
+  rls-file:
+    description: "Optional v0.7.0/v0.9.0 SQL file to audit for RLS & multi-tenant isolation hazards"
+    required: false
+    default: ""
+  rls-sarif:
+    description: "Optional v0.9.0 SARIF 2.1.0 output path for RLS & multi-tenant audit findings"
+    required: false
+    default: ""
 
 runs:
   using: "composite"
@@ -51,6 +63,9 @@ runs:
         RL_SARIF: ${{ inputs.sarif }}
         RL_STRICT: ${{ inputs.strict }}
         RL_EXPAND_CONTRACT: ${{ inputs.expand-contract }}
+        RL_MIGRATE_SARIF: ${{ inputs.migrate-sarif }}
+        RL_RLS_FILE: ${{ inputs.rls-file }}
+        RL_RLS_SARIF: ${{ inputs.rls-sarif }}
         RL_ACTION_PATH: ${{ github.action_path }}
         RL_WORKSPACE: ${{ github.workspace }}
       run: |
@@ -77,5 +92,17 @@ runs:
         cd "$RL_ACTION_PATH"
         bun run --no-env-file "$RL_ACTION_PATH/packages/cli/src/index.ts" "${ARGS[@]}"
         if [ "$RL_EXPAND_CONTRACT" = "true" ]; then
-          bun run --no-env-file "$RL_ACTION_PATH/packages/cli/src/index.ts" migrate-lint "${RESOLVED_FILES[@]}"
+          ML_ARGS=(migrate-lint)
+          if [ -n "$RL_MIGRATE_SARIF" ]; then
+            ML_ARGS+=(--sarif "$(resolve_path "$RL_MIGRATE_SARIF")")
+          fi
+          ML_ARGS+=(-- "${RESOLVED_FILES[@]}")
+          bun run --no-env-file "$RL_ACTION_PATH/packages/cli/src/index.ts" "${ML_ARGS[@]}"
+        fi
+        if [ -n "$RL_RLS_FILE" ]; then
+          RLS_ARGS=(rls-audit "$(resolve_path "$RL_RLS_FILE")")
+          if [ -n "$RL_RLS_SARIF" ]; then
+            RLS_ARGS+=(--sarif "$(resolve_path "$RL_RLS_SARIF")")
+          fi
+          bun run --no-env-file "$RL_ACTION_PATH/packages/cli/src/index.ts" "${RLS_ARGS[@]}"
         fi
