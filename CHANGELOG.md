@@ -2,6 +2,11 @@
 
 All notable changes to **RowLatch** are documented in this file.
 
+## [0.6.0] — 2026-12-28
+
+### Added
+- **Zero-Downtime Expand-Contract Migration Verifier (`packages/core/src/migration-lint.ts`):** Deterministically audits multi-step SQL migration sequences for missing `SET lock_timeout`, unwaived `DROP/RENAME COLUMN`, `ADD COLUMN ... NOT NULL` without default, unvalidated `FOREIGN KEY`/`CHECK` lock scans, and non-`CONCURRENTLY` indexes (100% recall / 0% FPR corpus gate).
+
 ## [0.5.0] — 2026-12-27
 
 ### Added
