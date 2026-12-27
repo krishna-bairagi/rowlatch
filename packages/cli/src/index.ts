@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import {
+  auditMigrationSequence,
   buildSarifReport,
   compileUndoPlan,
   computeCascadeGraph,
@@ -338,6 +339,31 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
 
   if (cmd === "check") {
     return cmdCheck(positional.slice(1), flags);
+  }
+
+  if (cmd === "migrate-lint") {
+    const files = positional.slice(1);
+    if (files.length === 0) {
+      console.error("Usage: rowlatch migrate-lint <migration.sql...> [--json]");
+      return 2;
+    }
+    const inputs = files.map((file) => {
+      const abs = resolve(cwd, file);
+      if (!existsSync(abs)) {
+        throw new Error(`Migration file not found: ${file}`);
+      }
+      return { filename: file, sql: readFileSync(abs, "utf8") };
+    });
+    const report = auditMigrationSequence(inputs);
+    if (flags.json === true) {
+      console.log(JSON.stringify(report, null, 2));
+    } else {
+      console.log(`RowLatch Expand-Contract Lint: ${report.passed ? "PASSED" : "BLOCKED"} (${report.filesScanned} file(s), ${report.blockCount} blocks, ${report.warnCount} warns)`);
+      for (const f of report.findings) {
+        console.log(`  [${f.severity.toUpperCase()}] ${f.code} (${f.filename}): ${f.remediation}`);
+      }
+    }
+    return report.passed ? 0 : 2;
   }
 
   if (cmd === "propose") {
