@@ -1,0 +1,12 @@
+{
+  "name": "@rowlatch/cli",
+  "version": "0.1.0",
+  "type": "module",
+  "bin": {
+    "rowlatch": "./src/index.ts"
+  },
+  "dependencies": {
+    "@rowlatch/core": "workspace:*",
+    "@rowlatch/daemon": "workspace:*"
+  }
+}

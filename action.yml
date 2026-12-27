@@ -1,0 +1,65 @@
+name: "RowLatch Migration & SQL Lock Gate"
+description: "Audit SQL migrations for PostgreSQL 15-18 ACCESS EXCLUSIVE lock outages, table rewrites, unbounded DML, and emit SARIF 2.1.0."
+branding:
+  icon: "shield"
+  color: "red"
+
+inputs:
+  files:
+    description: "Space-separated SQL migration files to audit"
+    required: true
+  dialect:
+    description: "SQL dialect (postgres or sqlite)"
+    required: false
+    default: "postgres"
+  catalog:
+    description: "Optional JSON schema catalog snapshot for FK cascade & column-widening proofs"
+    required: false
+    default: ""
+  sarif:
+    description: "Optional output path for SARIF 2.1.0 report"
+    required: false
+    default: "rowlatch.sarif"
+  strict:
+    description: "Fail CI on HOLD_APPROVAL as well as BLOCK"
+    required: false
+    default: "false"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Setup Bun
+      uses: oven-sh/setup-bun@v2
+      with:
+        bun-version: "1.5.0"
+
+    - name: Install RowLatch dependencies
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: bun install --frozen-lockfile || bun install
+
+    - name: Run RowLatch Migration Lock & Blast-Radius Audit
+      shell: bash
+      env:
+        RL_FILES: ${{ inputs.files }}
+        RL_DIALECT: ${{ inputs.dialect }}
+        RL_CATALOG: ${{ inputs.catalog }}
+        RL_SARIF: ${{ inputs.sarif }}
+        RL_STRICT: ${{ inputs.strict }}
+        RL_ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set -euo pipefail
+        ARGS=(check --dialect "$RL_DIALECT")
+        if [ -n "$RL_CATALOG" ]; then
+          ARGS+=(--catalog "$RL_CATALOG")
+        fi
+        if [ -n "$RL_SARIF" ]; then
+          ARGS+=(--sarif "$RL_SARIF")
+        fi
+        if [ "$RL_STRICT" = "true" ]; then
+          ARGS+=(--strict)
+        fi
+        # shellcheck disable=SC2206
+        FILE_ARR=($RL_FILES)
+        ARGS+=(-- "${FILE_ARR[@]}")
+        bun run "$RL_ACTION_PATH/packages/cli/src/index.ts" "${ARGS[@]}"

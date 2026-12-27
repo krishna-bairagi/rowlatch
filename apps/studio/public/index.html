@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#090c10">
+  <title>Local Studio · RowLatch</title>
+  <link rel="icon" href="mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="base.css">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="main.js"></script>
+</head>
+<body>
+  <header>
+    <div class="wrap" id="header">
+      <div class="inline" id="runtime">
+        <span id="connection" class="status" role="status"></span>
+      </div>
+    </div>
+  </header>
+  <main class="wrap">
+    <section id="login" class="card">
+      <div id="emblem"></div>
+      <h2>Connect to Local Studio</h2>
+      <code id="address"></code>
+      <p>Paste the bearer token printed by <code>rowlatch studio</code> to access your database.</p>
+      <form class="stack" id="auth">
+        <label class="stack-sm">Bearer token
+          <input type="password" id="token" autocomplete="off" required spellcheck="false" autocapitalize="off" placeholder="Studio bearer token">
+        </label>
+        <div class="note danger" id="auth-error" role="alert"></div>
+        <button class="primary" id="connect" type="submit">Connect to Studio</button>
+      </form>
+      <p class="caption">Your token stays in this tab until you disconnect or close it.</p>
+    </section>
+    <div id="studio" hidden>
+      <nav class="tabs" id="tabs" aria-label="Studio tools"></nav>
+      <div class="note" id="message" role="status"></div>
+      <div id="panel" tabindex="0"></div>
+    </div>
+    <noscript>Enable JavaScript to connect to the local daemon.</noscript>
+  </main>
+</body>
+</html>
