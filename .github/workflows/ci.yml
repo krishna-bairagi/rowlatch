@@ -26,6 +26,36 @@ jobs:
       - run: bun test
       - run: bun run demo
 
+  postgres-16-live-e2e:
+    name: Real PostgreSQL 16 Live Proxy & Introspection E2E
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: rowlatch
+          POSTGRES_PASSWORD: rowlatch_ci_password
+          POSTGRES_DB: rowlatch_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.5.0"
+      - name: Install psql client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - run: bun install --frozen-lockfile || bun install
+      - name: Run Live PostgreSQL 16 Proxy & Introspection E2E
+        env:
+          ROWLATCH_TEST_PG_URL: postgres://rowlatch:rowlatch_ci_password@127.0.0.1:5432/rowlatch_ci
+        run: bun test tests/e2e/v020_trilogy_replay_pg.test.ts
+
   bundle-verify:
     name: Build CLI, Studio & Playground Bundles
     runs-on: ubuntu-latest

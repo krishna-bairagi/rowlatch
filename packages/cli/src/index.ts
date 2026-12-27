@@ -12,8 +12,11 @@ import {
   generateDefaultToml,
   parseRowLatchToml,
   PLAYGROUND_SCENARIOS,
+  replayProposalsAgainstPolicy,
   sha256Hex,
   verifyChangeReceipt,
+  verifyTrilogyBundle,
+  type ExternalEd25519Envelope,
   type ProposalRecord,
   type RowLatchPolicy,
   type SchemaCatalog,
@@ -21,6 +24,7 @@ import {
 } from "@rowlatch/core";
 import {
   getRowLatchHomeDir,
+  introspectLivePostgres,
   PgWireAirlockProxy,
   RowLatchStore,
   RowLatchStudioServer,
@@ -100,6 +104,12 @@ Usage:
   rowlatch receipt export <id> [--out <file>]  Export signed Ed25519 Database Change Receipt
   rowlatch receipt verify <file> (--pubkey <hex> | --fingerprint <64hex>) [--commit-sha <sha>]
                                                Verify pinned Ed25519 receipt (fail-closed)
+  rowlatch trilogy verify --rowlatch <f> --rowlatch-fp <64hex> [--shroudkey <f> --shroudkey-fp <64hex>] [--alibilock <f> --alibilock-fp <64hex>]
+                                               Verify cross-flagship Ed25519 Trilogy Proof Bundle
+  rowlatch replay --policy-file <candidate.toml> [--json]
+                                               Replay historical SQLite WAL proposals against a candidate policy
+  rowlatch introspect-pg --url <postgres://...> [--out catalog.json]
+                                               Introspect live PostgreSQL 15-18 catalog, FKs & pg_stat_activity
   rowlatch studio --db <file> [--port 7551]    Launch authenticated Local Web Studio + SSE
   rowlatch doctor                              Run 7-point RowLatch environment & security diagnostics
 `);
@@ -685,6 +695,92 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       console.log(`RECEIPT VERIFIED (${rcpt.payload.receiptId}, fp=${res.computedFingerprint.slice(0, 16)}...)`);
       return 0;
     }
+  }
+
+  if (cmd === "replay") {
+    const candidateFile = typeof flags["policy-file"] === "string" ? flags["policy-file"] : "";
+    if (!candidateFile || !existsSync(resolve(cwd, candidateFile))) {
+      console.error("Usage: rowlatch replay --policy-file <candidate.toml> [--catalog schema.json] [--json]");
+      return 2;
+    }
+    const candidatePolicy = parseRowLatchToml(readFileSync(resolve(cwd, candidateFile), "utf8"));
+    let catalog: SchemaCatalog | undefined;
+    if (typeof flags.catalog === "string" && existsSync(resolve(cwd, flags.catalog))) {
+      catalog = JSON.parse(readFileSync(resolve(cwd, flags.catalog), "utf8")) as SchemaCatalog;
+    }
+    const store = await RowLatchStore.open(cwd);
+    const proposals = store.listProposals(200);
+    store.close();
+    const report = replayProposalsAgainstPolicy(proposals, candidatePolicy, catalog);
+    if (flags.json) {
+      console.log(JSON.stringify(report, null, 2));
+    } else {
+      console.log(
+        `Replayed ${report.totalReplayed} proposals: ${report.changedCount} changed (${report.stricterCount} stricter, ${report.relaxedCount} relaxed).`
+      );
+      for (const d of report.deltas.filter((x) => x.changed)) {
+        console.log(`  [${d.direction}] ${d.proposalId}: ${d.originalVerdict} -> ${d.newVerdict} (${d.sqlPreview})`);
+      }
+    }
+    return 0;
+  }
+
+  if (cmd === "trilogy" && positional[1] === "verify") {
+    const rlFile = typeof flags.rowlatch === "string" ? flags.rowlatch : "";
+    const rlFp = typeof flags["rowlatch-fp"] === "string" ? flags["rowlatch-fp"] : "";
+    if (!rlFile || !rlFp || !existsSync(resolve(cwd, rlFile))) {
+      console.error("Usage: rowlatch trilogy verify --rowlatch <receipt.json> --rowlatch-fp <64hex> [--shroudkey <f> --shroudkey-fp <64hex>] [--alibilock <f> --alibilock-fp <64hex>] [--commit-sha <sha>]");
+      return 2;
+    }
+    const rowlatchReceipt = JSON.parse(readFileSync(resolve(cwd, rlFile), "utf8")) as SignedChangeReceipt;
+    const shroudkeyReceipt =
+      typeof flags.shroudkey === "string" && existsSync(resolve(cwd, flags.shroudkey))
+        ? (JSON.parse(readFileSync(resolve(cwd, flags.shroudkey), "utf8")) as ExternalEd25519Envelope)
+        : undefined;
+    const alibilockDossier =
+      typeof flags.alibilock === "string" && existsSync(resolve(cwd, flags.alibilock))
+        ? (JSON.parse(readFileSync(resolve(cwd, flags.alibilock), "utf8")) as ExternalEd25519Envelope)
+        : undefined;
+
+    const report = await verifyTrilogyBundle({
+      rowlatchReceipt,
+      rowlatchPinnedFingerprint: rlFp,
+      shroudkeyReceipt,
+      shroudkeyPinnedFingerprint: typeof flags["shroudkey-fp"] === "string" ? flags["shroudkey-fp"] : undefined,
+      alibilockDossier,
+      alibilockPinnedFingerprint: typeof flags["alibilock-fp"] === "string" ? flags["alibilock-fp"] : undefined,
+      expectedCommitSha: typeof flags["commit-sha"] === "string" ? flags["commit-sha"] : undefined,
+    });
+    if (flags.json) {
+      console.log(JSON.stringify(report, null, 2));
+    } else {
+      console.log(`TRILOGY VERIFICATION: ${report.valid ? "VALID" : "INVALID"} (root=${report.trilogyRootHash.slice(0, 16)}...)`);
+      for (const p of [report.planes.shroudkey, report.planes.alibilock, report.planes.rowlatch]) {
+        console.log(`  ${p.plane.padEnd(10)} present=${p.present} valid=${p.valid}${p.errors.length ? " errors=" + p.errors.join("; ") : ""}`);
+      }
+      if (report.crossLinkErrors.length > 0) {
+        console.error(`  Cross-link errors: ${report.crossLinkErrors.join("; ")}`);
+      }
+    }
+    return report.valid ? 0 : 1;
+  }
+
+  if (cmd === "introspect-pg") {
+    const url = typeof flags.url === "string" ? flags.url : process.env.DATABASE_URL ?? "";
+    if (!url) {
+      console.error("Usage: rowlatch introspect-pg --url postgres://... [--schema public] [--out catalog.json]");
+      return 2;
+    }
+    const schema = typeof flags.schema === "string" ? flags.schema : "public";
+    const ctx = introspectLivePostgres(url, schema);
+    const out = JSON.stringify(ctx.catalog, null, 2) + "\n";
+    if (typeof flags.out === "string") {
+      writeFileSync(resolve(cwd, flags.out), out, "utf8");
+      console.log(`Introspected PostgreSQL ${ctx.serverVersion} (${ctx.catalog.tables.length} tables, ${ctx.catalog.foreignKeys.length} FKs, maxTxAge=${ctx.activeLongTxSeconds}s) -> ${flags.out}`);
+    } else {
+      console.log(out);
+    }
+    return 0;
   }
 
   if (cmd === "studio") {

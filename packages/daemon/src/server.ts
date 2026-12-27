@@ -6,6 +6,8 @@ import {
   computeCascadeGraph,
   evaluateOrmHookCommand,
   evaluateSql,
+  parseRowLatchToml,
+  replayProposalsAgainstPolicy,
   sha256Hex,
   verifyChangeReceipt,
   type ProposalRecord,
@@ -437,6 +439,15 @@ export class RowLatchStudioServer {
           policy: this.opts.policy,
         });
         return this.jsonResponse({ decision });
+      }
+
+      if (url.pathname === "/api/replay" && req.method === "POST") {
+        const body = (await req.json()) as { policyToml?: string; policy?: Partial<RowLatchPolicy> };
+        const candidatePolicy = body.policyToml ? parseRowLatchToml(body.policyToml) : body.policy ?? {};
+        const catalog = this.adapter.introspectSchema();
+        const proposals = this.store.listProposals(200);
+        const report = replayProposalsAgainstPolicy(proposals, candidatePolicy, catalog);
+        return this.jsonResponse({ report });
       }
 
       if (url.pathname === "/api/receipts" && req.method === "GET") {

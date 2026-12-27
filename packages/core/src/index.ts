@@ -10,3 +10,5 @@ export * from "./receipts.ts";
 export * from "./sarif.ts";
 export * from "./mini-db.ts";
 export * from "./scenarios.ts";
+export * from "./trilogy.ts";
+export * from "./replay.ts";
