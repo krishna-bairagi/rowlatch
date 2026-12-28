@@ -2,6 +2,12 @@
 
 All notable changes to **RowLatch** are documented in this file.
 
+## [1.4.0] — 2026-12-28
+
+### Red-Team Hardening of Static SQLi Auditor & Runnable Quickstart (Claude Opus Audit — P0-RL-A..D, P1s)
+- **Whole-File O(n) Tokenizer (`P0-RL-A..D`, `P1s`):** Replaced per-line regexes with a single-pass O(n) comment-stripping tokenizer catching quoted-literal SQLi (`"SELECT ... '" + x + "'"`, `f"SELECT ... '{x}'"`), multi-line Prettier queries, indirect variable flows, `Prisma.raw(`, `sql.unsafe(`, Python `F"..."`/`text(f"...")`/`executescript`, eliminating comment `sql\`` spoofs and 200KB quadratic ReDoS (<20ms) with 0% FPR on `$queryRawUnsafe('SELECT $1', a + 1)`.
+- **Runnable SDK Quickstart:** Added `examples/quickstart.ts` + `tests/e2e/v140_sql_code_audit.test.ts` (`65/65` active tests passing).
+
 ## [1.3.0] — 2026-12-28
 
 ### Deterministic Static SQL-Injection & Unsafe Raw-Query Code Auditor
