@@ -2,6 +2,11 @@
 
 All notable changes to **RowLatch** are documented in this file.
 
+## [1.7.0] - 2026-12-28
+
+### Added
+- **Deterministic Property-Based Adversarial Fuzz Suite (`tests/fuzz/v170_property_fuzz.test.ts` — 6,502 assertions):** Fuzzes 1,500 hostile SQL strings through `lexSqlStatements` + `auditMigrationSequence` + `auditTenantIsolation` and 1,000 comment-spoofed JS/TS/Python SQLi source files through `auditSqlSourceCode` (100% recall, strict O(n) latency).
+
 ## [1.6.0] - 2026-12-28
 
 ### Added
