@@ -2,6 +2,12 @@
 
 All notable changes to **RowLatch** are documented in this file.
 
+## [1.5.0] - 2026-12-28
+
+### Added
+- **GitHub Action Static SQLi Gate (`action.yml`):** Added `code-files` and `code-sarif` inputs wiring `rowlatch audit-code --sarif` into hardened `--no-env-file` CI workflows for native GitHub Code Scanning.
+- **Interactive Static SQL-Injection Source Auditor Card in Live Playground:** Runs real O(n) `auditSqlSourceCode()` directly in the browser comparing unsafe string-concat/template/`Prisma.raw` sinks against clean parameterized queries.
+
 ## [1.4.0] — 2026-12-28
 
 ### Red-Team Hardening of Static SQLi Auditor & Runnable Quickstart (Claude Opus Audit — P0-RL-A..D, P1s)

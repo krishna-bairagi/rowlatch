@@ -1,5 +1,5 @@
 import {
-  analyzeSelectGrain, auditMigrationSequence, auditTenantIsolation, encodeParse, encodeBind, encodeExecute, encodeSync, encodeErrorResponse,
+  analyzeSelectGrain, auditMigrationSequence, auditSqlSourceCode, auditTenantIsolation, encodeParse, encodeBind, encodeExecute, encodeSync, encodeErrorResponse,
   encodeMysqlComQuery, encodeMysqlErrPacket, parseDdlGrainCatalog, toHexDump,
   decodeFrontendFrame, decodeBackendFrame, SAAS_DEMO_CATALOG,
 } from "@rowlatch/core";
@@ -382,4 +382,58 @@ export function rlsPanel(
     rows.length
       ? dataTable(["Rule", "Statement", "Tenant Isolation Remediation"], rows)
       : el("p", "note safe", "RLS_ISOLATION_PASSED: All tenant tables enforce ROW LEVEL SECURITY, pinned search_path, and explicit tenant predicates."));
+}
+
+export const SQL_CODE_PRESETS: Array<{ id: string; label: string; filename: string; code: string }> = [
+  {
+    id: "sqli",
+    label: "Unsafe SQLi Vectors (3 Findings)",
+    filename: "src/api/users.ts",
+    code: [
+      'const query = "SELECT * FROM users WHERE email = \'" + userInput + "\'";',
+      "await db.query(query);",
+      "await prisma.$queryRaw(Prisma.sql`SELECT * FROM ${Prisma.raw(tableName)}`);",
+      "await db.query(`DELETE FROM sessions WHERE id = ${req.params.id}`);",
+    ].join("\n"),
+  },
+  {
+    id: "clean",
+    label: "Clean Parameterized SQL",
+    filename: "src/api/users.ts",
+    code: [
+      'await db.query("SELECT id, email FROM users WHERE email = $1", [userInput]);',
+      "await prisma.$queryRaw(Prisma.sql`SELECT id FROM users WHERE org_id = ${orgId}`);",
+    ].join("\n"),
+  },
+];
+
+export function sqlCodePanel(
+  state: { filename: string; code: string },
+  onUpdate: (next: { filename: string; code: string }) => void,
+) {
+  const report = auditSqlSourceCode([{ filename: state.filename, content: state.code }]);
+  const badge = el(
+    "span",
+    "badge " + (report.passed ? "safe" : "danger"),
+    icon(report.passed ? "shield" : "block"),
+    report.passed ? "SQL_CODE_AUDIT_PASSED" : `SQLI_BLOCKED (${report.blockCount} blocks)`,
+  );
+  const presets = el("div", "actions pad");
+  for (const preset of SQL_CODE_PRESETS) {
+    const p = button(preset.label, () => onUpdate({ filename: preset.filename, code: preset.code }), "pill", "shield");
+    p.setAttribute("aria-pressed", String(state.code.trim() === preset.code.trim()));
+    presets.append(p);
+  }
+  const rows = report.findings.map((f) => [
+    el("span", "badge danger", f.code),
+    `L${f.lineNumber}`,
+    el("code", "mono", f.snippet),
+    f.remediation,
+  ]);
+  return el("section", "card",
+    heading("Static SQL-Injection & Raw-Query Source Auditor (v1.4.0)", "shield", badge),
+    presets,
+    rows.length
+      ? dataTable(["Rule", "Line", "Source Sink", "Remediation"], rows)
+      : el("p", "note safe", "SQL_CODE_AUDIT_PASSED: All database queries use parameterized placeholders ($1 / Prisma.sql) with zero string interpolation or Prisma.raw sinks."));
 }

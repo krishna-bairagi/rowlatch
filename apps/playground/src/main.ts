@@ -7,7 +7,7 @@ import {
   icon, locks, rewriteStatement, tabs, type Icon,
 } from "../../shared/src/ui.ts";
 import { evaluate, freshDatabase, ReceiptChain, tamperByte, validateChanges, type Input, type PlaygroundDialect, type Preview } from "./engine.ts";
-import { GRAIN_PRESETS, MIGRATION_PRESETS, RLS_PRESETS, grainPanel, migrationPanel, rlsPanel, verdictPanel, wirePanel } from "./panels.ts";
+import { GRAIN_PRESETS, MIGRATION_PRESETS, RLS_PRESETS, SQL_CODE_PRESETS, grainPanel, migrationPanel, rlsPanel, sqlCodePanel, verdictPanel, wirePanel } from "./panels.ts";
 
 type Tab = "verdict" | "rows" | "locks" | "grain" | "receipt" | "database";
 type Phase = "preview" | "committed" | "aborted" | "undone";
@@ -15,6 +15,7 @@ type Lab = Awaited<ReturnType<ReceiptChain["issue"]>>;
 let grainState = { ddl: GRAIN_PRESETS[0]!.ddl, sql: GRAIN_PRESETS[0]!.sql };
 let migrationState = { filename: MIGRATION_PRESETS[0]!.filename, sql: MIGRATION_PRESETS[0]!.sql };
 let rlsSql = RLS_PRESETS[0]!.sql;
+let sqlCodeState = { filename: SQL_CODE_PRESETS[0]!.filename, code: SQL_CODE_PRESETS[0]!.code };
 const scenarios: Record<string, [string, Icon]> = {
   "wildcard-cascade-wipe": ["Cascade wipe", "branch"],
   "cte-sneaky-delete": ["Hidden CTE", "layers"],
@@ -149,7 +150,8 @@ function render() {
           : preview.displayDialect === "mysql" ? el("p", "note info", "MySQL 8.4 InnoDB Online DDL analysis is active on the right panel.") : null),
       wirePanel(preview)),
     migrationPanel(migrationState, (next) => { migrationState = next; render(); }),
-    rlsPanel(rlsSql, (next) => { rlsSql = next; render(); })));
+    rlsPanel(rlsSql, (next) => { rlsSql = next; render(); }),
+    sqlCodePanel(sqlCodeState, (next) => { sqlCodeState = next; render(); })));
 }
 
 function applyRewrite(rewrite: string, index: number) {

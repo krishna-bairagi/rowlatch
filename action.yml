@@ -40,6 +40,14 @@ inputs:
     description: "Optional v0.9.0 SARIF 2.1.0 output path for RLS & multi-tenant audit findings"
     required: false
     default: ""
+  code-files:
+    description: "Optional space-separated JS/TS/Python files to audit for static SQL injection (v1.4.0 O(n) tokenizer)"
+    required: false
+    default: ""
+  code-sarif:
+    description: "Optional v1.4.0 SARIF 2.1.0 output path for static SQL-injection findings"
+    required: false
+    default: ""
 
 runs:
   using: "composite"
@@ -66,6 +74,8 @@ runs:
         RL_MIGRATE_SARIF: ${{ inputs.migrate-sarif }}
         RL_RLS_FILE: ${{ inputs.rls-file }}
         RL_RLS_SARIF: ${{ inputs.rls-sarif }}
+        RL_CODE_FILES: ${{ inputs.code-files }}
+        RL_CODE_SARIF: ${{ inputs.code-sarif }}
         RL_ACTION_PATH: ${{ github.action_path }}
         RL_WORKSPACE: ${{ github.workspace }}
       run: |
@@ -105,4 +115,18 @@ runs:
             RLS_ARGS+=(--sarif "$(resolve_path "$RL_RLS_SARIF")")
           fi
           bun run --no-env-file "$RL_ACTION_PATH/packages/cli/src/index.ts" "${RLS_ARGS[@]}"
+        fi
+        if [ -n "$RL_CODE_FILES" ]; then
+          CODE_ARGS=(audit-code)
+          if [ -n "$RL_CODE_SARIF" ]; then
+            CODE_ARGS+=(--sarif "$(resolve_path "$RL_CODE_SARIF")")
+          fi
+          CODE_ARGS+=(--)
+          while IFS= read -r line; do
+            for token in $line; do
+              [[ -z "$token" ]] && continue
+              CODE_ARGS+=("$(resolve_path "$token")")
+            done
+          done <<< "$RL_CODE_FILES"
+          bun run --no-env-file "$RL_ACTION_PATH/packages/cli/src/index.ts" "${CODE_ARGS[@]}"
         fi
