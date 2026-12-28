@@ -1,6 +1,6 @@
 {
   "name": "rowlatch",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "private": true,
   "description": "Zero-Docker database mutation airlock, snapshot FK-cascade blast-radius prover, PG 15-18 DDL lock-queue analyzer, CAS-guarded surgical UNDO.sql & Postgres v3 wire proxy for AI agents.",
   "type": "module",
@@ -15,7 +15,8 @@
     "build:studio": "bun build apps/studio/src/main.ts apps/shared/base.css --outdir apps/studio/public --root apps --entry-naming '[name].[ext]' --target browser --minify",
     "build": "bun run build:cli && bun run build:playground && bun run build:studio",
     "test:ui": "bun run build:playground && bun run tests/browser/run.ts",
-    "demo": "bun run packages/cli/src/index.ts demo"
+    "demo": "bun run packages/cli/src/index.ts demo",
+    "bench": "bun run benchmarks/bench.ts"
   },
   "dependencies": {
     "@rowlatch/core": "workspace:*",

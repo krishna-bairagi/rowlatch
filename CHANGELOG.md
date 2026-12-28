@@ -2,6 +2,11 @@
 
 All notable changes to **RowLatch** are documented in this file.
 
+## [1.6.0] - 2026-12-28
+
+### Added
+- **Reproducible Empirical Latency & Throughput Benchmark Suite (`benchmarks/bench.ts` + `bun run bench`):** Measures p50/p95/p99 and MB/s across the O(n) `lexSqlStatements` PostgreSQL lexer (158.0 MB/s, p50 0.55 ms on 100KB SQL), O(n) `auditSqlSourceCode` tokenizer (79.0 MB/s), migration/RLS auditing (142.7k ops/s), and 1:N `analyzeSelectGrain` witness synthesis (258.6k ops/s), with `--json` output and results documented in `README.md`.
+
 ## [1.5.0] - 2026-12-28
 
 ### Added
