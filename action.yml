@@ -48,6 +48,18 @@ inputs:
     description: "Optional v1.4.0 SARIF 2.1.0 output path for static SQL-injection findings"
     required: false
     default: ""
+  schema-before:
+    description: "Optional v1.9.0 baseline Prisma/SQL schema file for destructive schema-drift auditing"
+    required: false
+    default: ""
+  schema-after:
+    description: "Optional v1.9.0 candidate Prisma/SQL schema file to diff against schema-before"
+    required: false
+    default: ""
+  schema-sarif:
+    description: "Optional v1.9.0 SARIF 2.1.0 output path for schema-drift findings"
+    required: false
+    default: ""
 
 runs:
   using: "composite"
@@ -76,6 +88,9 @@ runs:
         RL_RLS_SARIF: ${{ inputs.rls-sarif }}
         RL_CODE_FILES: ${{ inputs.code-files }}
         RL_CODE_SARIF: ${{ inputs.code-sarif }}
+        RL_SCHEMA_BEFORE: ${{ inputs.schema-before }}
+        RL_SCHEMA_AFTER: ${{ inputs.schema-after }}
+        RL_SCHEMA_SARIF: ${{ inputs.schema-sarif }}
         RL_ACTION_PATH: ${{ github.action_path }}
         RL_WORKSPACE: ${{ github.workspace }}
       run: |
@@ -129,4 +144,11 @@ runs:
             done
           done <<< "$RL_CODE_FILES"
           bun run --no-env-file "$RL_ACTION_PATH/packages/cli/src/index.ts" "${CODE_ARGS[@]}"
+        fi
+        if [ -n "$RL_SCHEMA_BEFORE" ] && [ -n "$RL_SCHEMA_AFTER" ]; then
+          SD_ARGS=(audit-schema-diff "$(resolve_path "$RL_SCHEMA_BEFORE")" "$(resolve_path "$RL_SCHEMA_AFTER")")
+          if [ -n "$RL_SCHEMA_SARIF" ]; then
+            SD_ARGS+=(--sarif "$(resolve_path "$RL_SCHEMA_SARIF")")
+          fi
+          bun run --no-env-file "$RL_ACTION_PATH/packages/cli/src/index.ts" "${SD_ARGS[@]}"
         fi

@@ -2,6 +2,12 @@
 
 All notable changes to **RowLatch** are documented in this file.
 
+## [2.0.0] - 2026-12-28
+
+### Added — Enterprise Agent-Safety Platform Milestone
+- **GitHub Action Schema-Drift Gate (`action.yml`):** Added `schema-before`, `schema-after`, and `schema-sarif` inputs wiring `rowlatch audit-schema-diff --sarif` into hardened `--no-env-file` CI workflows for native GitHub Code Scanning.
+- **Interactive O(n) Prisma & SQL Schema-Drift Auditor Card in Live Playground:** Runs real red-team-hardened `auditSchemaDiff()` directly in the browser comparing destructive `VARCHAR(255)->VARCHAR(10)` narrowing + dropped column + table-level FK `ON DELETE CASCADE` against clean expand-only Prisma schemas with virtual `Post[]` back-relations.
+
 ## [1.9.0] - 2026-12-28
 
 ### Security Hardening (4th Independent Red-Team Audit — 5/5 P0s + P1 Closed)

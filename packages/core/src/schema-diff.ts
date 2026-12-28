@@ -606,7 +606,7 @@ export function auditSchemaDiff(beforeSchema: string, afterSchema: string): Sche
   };
 }
 
-export function buildSchemaDiffSarif(report: SchemaDiffReport, artifactUri = "prisma/schema.prisma", version = "1.9.0"): Record<string, unknown> {
+export function buildSchemaDiffSarif(report: SchemaDiffReport, artifactUri = "prisma/schema.prisma", version = "2.0.0"): Record<string, unknown> {
   const ruleMap = new Map<string, Record<string, unknown>>();
   for (const f of report.findings) {
     const id = `ROWLATCH.${f.code}`;

@@ -42,7 +42,7 @@ import {
 } from "@rowlatch/daemon";
 import { evaluateHookInput, installAgentHook, type SupportedHarness } from "./hooks.ts";
 
-const VERSION = "1.9.0";
+const VERSION = "2.0.0";
 const BOOLEAN_FLAGS = new Set(["strict", "json", "stdin", "force", "dry-run", "help", "version"]);
 
 function parseArgs(argv: string[]): { positional: string[]; flags: Record<string, string | boolean> } {

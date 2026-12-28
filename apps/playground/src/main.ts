@@ -7,7 +7,7 @@ import {
   icon, locks, rewriteStatement, tabs, type Icon,
 } from "../../shared/src/ui.ts";
 import { evaluate, freshDatabase, ReceiptChain, tamperByte, validateChanges, type Input, type PlaygroundDialect, type Preview } from "./engine.ts";
-import { GRAIN_PRESETS, MIGRATION_PRESETS, RLS_PRESETS, SQL_CODE_PRESETS, grainPanel, migrationPanel, rlsPanel, sqlCodePanel, verdictPanel, wirePanel } from "./panels.ts";
+import { GRAIN_PRESETS, MIGRATION_PRESETS, RLS_PRESETS, SCHEMA_DIFF_PRESETS, SQL_CODE_PRESETS, grainPanel, migrationPanel, rlsPanel, schemaDiffPanel, sqlCodePanel, verdictPanel, wirePanel } from "./panels.ts";
 
 type Tab = "verdict" | "rows" | "locks" | "grain" | "receipt" | "database";
 type Phase = "preview" | "committed" | "aborted" | "undone";
@@ -16,6 +16,7 @@ let grainState = { ddl: GRAIN_PRESETS[0]!.ddl, sql: GRAIN_PRESETS[0]!.sql };
 let migrationState = { filename: MIGRATION_PRESETS[0]!.filename, sql: MIGRATION_PRESETS[0]!.sql };
 let rlsSql = RLS_PRESETS[0]!.sql;
 let sqlCodeState = { filename: SQL_CODE_PRESETS[0]!.filename, code: SQL_CODE_PRESETS[0]!.code };
+let schemaDiffState = { before: SCHEMA_DIFF_PRESETS[0]!.before, after: SCHEMA_DIFF_PRESETS[0]!.after };
 const scenarios: Record<string, [string, Icon]> = {
   "wildcard-cascade-wipe": ["Cascade wipe", "branch"],
   "cte-sneaky-delete": ["Hidden CTE", "layers"],
@@ -151,7 +152,8 @@ function render() {
       wirePanel(preview)),
     migrationPanel(migrationState, (next) => { migrationState = next; render(); }),
     rlsPanel(rlsSql, (next) => { rlsSql = next; render(); }),
-    sqlCodePanel(sqlCodeState, (next) => { sqlCodeState = next; render(); })));
+    sqlCodePanel(sqlCodeState, (next) => { sqlCodeState = next; render(); }),
+    schemaDiffPanel(schemaDiffState, (next) => { schemaDiffState = next; render(); })));
 }
 
 function applyRewrite(rewrite: string, index: number) {

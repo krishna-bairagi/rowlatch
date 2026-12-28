@@ -1,5 +1,5 @@
 import {
-  analyzeSelectGrain, auditMigrationSequence, auditSqlSourceCode, auditTenantIsolation, encodeParse, encodeBind, encodeExecute, encodeSync, encodeErrorResponse,
+  analyzeSelectGrain, auditMigrationSequence, auditSchemaDiff, auditSqlSourceCode, auditTenantIsolation, encodeParse, encodeBind, encodeExecute, encodeSync, encodeErrorResponse,
   encodeMysqlComQuery, encodeMysqlErrPacket, parseDdlGrainCatalog, toHexDump,
   decodeFrontendFrame, decodeBackendFrame, SAAS_DEMO_CATALOG,
 } from "@rowlatch/core";
@@ -436,4 +436,49 @@ export function sqlCodePanel(
     rows.length
       ? dataTable(["Rule", "Line", "Source Sink", "Remediation"], rows)
       : el("p", "note safe", "SQL_CODE_AUDIT_PASSED: All database queries use parameterized placeholders ($1 / Prisma.sql) with zero string interpolation or Prisma.raw sinks."));
+}
+
+export const SCHEMA_DIFF_PRESETS: Array<{ id: string; label: string; before: string; after: string }> = [
+  {
+    id: "destructive",
+    label: "Destructive Schema Drift (3 Findings)",
+    before: "CREATE TABLE orders (id INT PRIMARY KEY, user_id INT NOT NULL, bio VARCHAR(255), legacy_tag TEXT);",
+    after: "CREATE TABLE orders (id INT PRIMARY KEY, user_id INT NOT NULL, bio VARCHAR(10), CONSTRAINT fk_u FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE);",
+  },
+  {
+    id: "clean",
+    label: "Clean Expand-Only Prisma Schema",
+    before: "model User { id Int @id }",
+    after: "model User { id Int @id\n locale String?\n posts Post[] }",
+  },
+];
+
+export function schemaDiffPanel(
+  state: { before: string; after: string },
+  onUpdate: (next: { before: string; after: string }) => void,
+) {
+  const report = auditSchemaDiff(state.before, state.after);
+  const badge = el(
+    "span",
+    "badge " + (report.passed ? "safe" : "danger"),
+    icon(report.passed ? "shield" : "block"),
+    report.passed ? "SCHEMA_DIFF_PASSED" : `SCHEMA_DRIFT_BLOCKED (${report.blockCount} blocks)`,
+  );
+  const presets = el("div", "actions pad");
+  for (const preset of SCHEMA_DIFF_PRESETS) {
+    const p = button(preset.label, () => onUpdate({ before: preset.before, after: preset.after }), "pill", "layers");
+    p.setAttribute("aria-pressed", String(state.after.trim() === preset.after.trim()));
+    presets.append(p);
+  }
+  const rows = report.findings.map((f) => [
+    el("span", "badge danger", f.code),
+    el("code", "mono", f.field ? `${f.model}.${f.field}` : f.model),
+    f.reason,
+  ]);
+  return el("section", "card",
+    heading("O(n) Prisma & SQL Schema-Drift Auditor (v2.0.0)", "layers", badge),
+    presets,
+    rows.length
+      ? dataTable(["Rule", "Target", "Destructive Drift Detected"], rows)
+      : el("p", "note safe", "SCHEMA_DIFF_PASSED: Zero dropped models/columns, zero VARCHAR/DECIMAL narrowing, zero un-defaulted NOT NULL, and zero new ON DELETE CASCADE."));
 }
