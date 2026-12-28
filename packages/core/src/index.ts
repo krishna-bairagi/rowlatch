@@ -20,3 +20,4 @@ export * from "./migration-lint.ts";
 export * from "./rls-tenant.ts";
 export * from "./query-middleware.ts";
 export * from "./sql-code-audit.ts";
+export * from "./schema-diff.ts";

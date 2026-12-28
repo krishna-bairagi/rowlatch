@@ -2,6 +2,11 @@
 
 All notable changes to **RowLatch** are documented in this file.
 
+## [1.8.0] - 2026-12-28
+
+### Added
+- **Prisma & SQL Schema-Drift Auditor (`auditSchemaDiff` + `buildSchemaDiffSarif` + `rowlatch audit-schema-diff --sarif`):** Compares before/after Prisma `schema.prisma` or SQL `CREATE TABLE` DDL to catch dropped models/tables, dropped or narrowed columns (`BigInt->Int`, `Text->Varchar`), nullable-to-required fields without defaults, and newly introduced `ON DELETE CASCADE` relations at 0% FPR on expand-only changes.
+
 ## [1.7.0] - 2026-12-28
 
 ### Added

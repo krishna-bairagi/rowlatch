@@ -5,11 +5,13 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import {
   auditMigrationSequence,
+  auditSchemaDiff,
   auditSqlSourceCode,
   auditTenantIsolation,
   buildMigrationAuditSarif,
   buildRlsAuditSarif,
   buildSarifReport,
+  buildSchemaDiffSarif,
   buildSqlCodeAuditSarif,
   compileUndoPlan,
   computeCascadeGraph,
@@ -40,7 +42,7 @@ import {
 } from "@rowlatch/daemon";
 import { evaluateHookInput, installAgentHook, type SupportedHarness } from "./hooks.ts";
 
-const VERSION = "1.7.0";
+const VERSION = "1.8.0";
 const BOOLEAN_FLAGS = new Set(["strict", "json", "stdin", "force", "dry-run", "help", "version"]);
 
 function parseArgs(argv: string[]): { positional: string[]; flags: Record<string, string | boolean> } {
@@ -884,6 +886,34 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       console.log(out);
     }
     return 0;
+  }
+
+  if (cmd === "audit-schema-diff") {
+    const beforeFile = positional[1];
+    const afterFile = positional[2];
+    if (!beforeFile || !afterFile || !existsSync(resolve(cwd, beforeFile)) || !existsSync(resolve(cwd, afterFile))) {
+      console.error("Usage: rowlatch audit-schema-diff <before-schema> <after-schema> [--sarif schema-diff.sarif] [--json]");
+      return 2;
+    }
+    const report = auditSchemaDiff(
+      readFileSync(resolve(cwd, beforeFile), "utf8"),
+      readFileSync(resolve(cwd, afterFile), "utf8")
+    );
+    if (typeof flags.sarif === "string") {
+      const sarifOut = resolve(cwd, flags.sarif);
+      mkdirSync(dirname(sarifOut), { recursive: true });
+      writeFileSync(sarifOut, JSON.stringify(buildSchemaDiffSarif(report, afterFile, VERSION), null, 2) + "\n", "utf8");
+      console.log(`Wrote SARIF 2.1.0 report to ${flags.sarif}`);
+    }
+    if (flags.json === true) {
+      console.log(JSON.stringify(report, null, 2));
+    } else {
+      console.log(`RowLatch Schema-Drift Audit: ${report.passed ? "PASSED" : "BLOCKED"} (${report.modelsBefore}->${report.modelsAfter} models, ${report.blockCount} blocks)`);
+      for (const f of report.findings) {
+        console.log(`  [${f.severity.toUpperCase()}] ${f.code} (${f.model}${f.field ? "." + f.field : ""}): ${f.reason}`);
+      }
+    }
+    return report.passed ? 0 : 2;
   }
 
   if (cmd === "studio") {

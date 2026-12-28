@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * RowLatch v1.7.0 — Empirical Latency (p50/p95/p99) & Throughput Benchmark Suite.
+ * RowLatch v1.8.0 — Empirical Latency (p50/p95/p99) & Throughput Benchmark Suite.
  * Run: `bun run bench` or `bun run benchmarks/bench.ts --json`
  */
 
@@ -105,7 +105,7 @@ function main() {
 
   const report = {
     tool: "rowlatch",
-    version: "1.7.0",
+    version: "1.8.0",
     runtime: `Bun ${Bun.version} (${process.platform}/${process.arch})`,
     results,
   };
@@ -113,7 +113,7 @@ function main() {
   if (process.argv.includes("--json")) {
     console.log(JSON.stringify(report, null, 2));
   } else {
-    console.log(`\nRowLatch v1.7.0 Benchmarks — ${report.runtime}\n`);
+    console.log(`\nRowLatch v1.8.0 Benchmarks — ${report.runtime}\n`);
     console.table(results);
   }
 }

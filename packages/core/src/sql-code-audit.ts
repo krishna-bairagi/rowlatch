@@ -412,7 +412,7 @@ export function auditSqlSourceCode(files: Array<{ filename: string; content: str
   };
 }
 
-export function buildSqlCodeAuditSarif(report: SqlCodeAuditReport, version = "1.7.0"): Record<string, unknown> {
+export function buildSqlCodeAuditSarif(report: SqlCodeAuditReport, version = "1.8.0"): Record<string, unknown> {
   const ruleMap = new Map<string, Record<string, unknown>>();
   for (const f of report.findings) {
     const id = `ROWLATCH.${f.code}`;
