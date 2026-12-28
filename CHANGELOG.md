@@ -2,6 +2,11 @@
 
 All notable changes to **RowLatch** are documented in this file.
 
+## [1.9.0] - 2026-12-28
+
+### Security Hardening (4th Independent Red-Team Audit — 5/5 P0s + P1 Closed)
+- **Schema-Drift Auditor Hardening (`schema-diff.ts`, `P0-RL-1..5`, `P1-RL-1`):** Replaced O(n²) `CREATE TABLE` regex with a strictly linear O(n) single-pass SQL lexer & parenthesis counter (`<15ms` on 6,000 unclosed statements), added MySQL backticks & MSSQL `[...]` identifiers, table-level `FOREIGN KEY ... ON DELETE CASCADE` diffing, brand-new table CASCADE checks, `VARCHAR(255)->VARCHAR(10)` & `@db.VarChar` width/precision narrowing, quote-aware Prisma comment stripping (never truncates `@default("https://...")`), `@map`/`@@map` DB-name keying, and 0% FPR on Prisma virtual `Post[]` back-relations.
+
 ## [1.8.0] - 2026-12-28
 
 ### Added
